@@ -72,7 +72,7 @@ function getFlatNotes(data: InfiniteNotesData | undefined): Note[] {
   return data?.pages.flatMap((page) => page.data) ?? [];
 }
 
-function updateFirstPageNotes(data: InfiniteNotesData | undefined, updater: (notes: Note[]) => Note[]): InfiniteNotesData {
+function updatePageNotes(data: InfiniteNotesData | undefined, updater: (notes: Note[]) => Note[], firstOnly = false): InfiniteNotesData {
   if (!data) {
     return {
       pages: [{ data: updater([]), nextCursor: null, hasMore: false }],
@@ -81,7 +81,7 @@ function updateFirstPageNotes(data: InfiniteNotesData | undefined, updater: (not
   }
   return {
     ...data,
-    pages: data.pages.map((page, i) => (i === 0 ? { ...page, data: updater(page.data) } : page)),
+    pages: data.pages.map((page, i) => (!firstOnly || i === 0 ? { ...page, data: updater(page.data) } : page)),
   };
 }
 
@@ -106,8 +106,8 @@ export function useCreateNoteMutation() {
       const previousNotes = getFlatNotes(previousData);
       const localNote = optimisticNote ?? createLocalNote(draft, userId);
 
-      queryClient.setQueryData<InfiniteNotesData>(queryKey, updateFirstPageNotes(previousData, (notes) =>
-        sortNotes([localNote, ...notes])
+      queryClient.setQueryData<InfiniteNotesData>(queryKey, updatePageNotes(previousData, (notes) =>
+        sortNotes([localNote, ...notes]), true
       ));
 
       return { previousNotes, optimisticNote: localNote };
@@ -120,8 +120,8 @@ export function useCreateNoteMutation() {
       const current = queryClient.getQueryData<InfiniteNotesData>(queryKey);
       const alreadyPresent = getFlatNotes(current).some((n) => n.id === optimistic.id);
       if (!alreadyPresent) {
-        queryClient.setQueryData<InfiniteNotesData>(queryKey, updateFirstPageNotes(current, (notes) =>
-          sortNotes([optimistic, ...notes])
+        queryClient.setQueryData<InfiniteNotesData>(queryKey, updatePageNotes(current, (notes) =>
+          sortNotes([optimistic, ...notes]), true
         ));
       }
     },
@@ -155,7 +155,7 @@ export function useUpdateNoteMutation() {
       const previousData = queryClient.getQueryData<InfiniteNotesData>(queryKey);
       const previousNotes = getFlatNotes(previousData);
 
-      queryClient.setQueryData<InfiniteNotesData>(queryKey, updateFirstPageNotes(previousData, (notes) =>
+      queryClient.setQueryData<InfiniteNotesData>(queryKey, updatePageNotes(previousData, (notes) =>
         sortNotes(notes.map((note) => (note.id === noteId ? { ...note, ...patch } : note)))
       ));
       updateNoteDetailCache(queryClient, userId, noteId, (note) => (note ? { ...note, ...patch } : note));
@@ -201,7 +201,7 @@ export function useDeleteNoteMutation() {
       const previousData = queryClient.getQueryData<InfiniteNotesData>(queryKey);
       const previousNotes = getFlatNotes(previousData);
 
-      queryClient.setQueryData<InfiniteNotesData>(queryKey, updateFirstPageNotes(previousData, (notes) =>
+      queryClient.setQueryData<InfiniteNotesData>(queryKey, updatePageNotes(previousData, (notes) =>
         notes.filter((note) => note.id !== noteId)
       ));
       queryClient.removeQueries({ queryKey: queryKeys.noteDetail(userId, noteId) });
@@ -239,7 +239,7 @@ export function useClearTrashMutation() {
       const previousData = queryClient.getQueryData<InfiniteNotesData>(queryKey);
       const previousNotes = getFlatNotes(previousData);
 
-      queryClient.setQueryData<InfiniteNotesData>(queryKey, updateFirstPageNotes(previousData, (notes) =>
+      queryClient.setQueryData<InfiniteNotesData>(queryKey, updatePageNotes(previousData, (notes) =>
         notes.filter((note) => !note.trashedAt)
       ));
 
@@ -345,14 +345,6 @@ export function useNoteActions() {
     restoreNote: (noteId: string) => updateMutation.mutateAsync({ noteId, patch: normalizeNotePatch({ trashedAt: null }, { scheduleAnalysis: false }) }),
     permanentlyDeleteNote: (noteId: string) => deleteMutation.mutateAsync(noteId),
     clearTrash: () => clearTrashMutation.mutateAsync(),
-    togglePinned: (noteId: string) => {
-      const note = findNote(noteId);
-      return note ? updateMutation.mutateAsync({ noteId, patch: normalizeNotePatch({ pinned: !note.pinned }, { scheduleAnalysis: false, keepTimestamp: true }) }) : Promise.resolve();
-    },
-    toggleFavorite: (noteId: string) => {
-      const note = findNote(noteId);
-      return note ? updateMutation.mutateAsync({ noteId, patch: normalizeNotePatch({ favorite: !note.favorite }, { scheduleAnalysis: false, keepTimestamp: true }) }) : Promise.resolve();
-    },
     setArchived: (noteId: string, isArchived: boolean) =>
       updateMutation.mutateAsync({ noteId, patch: normalizeNotePatch({ isArchived }, { scheduleAnalysis: false }) }),
     setReminder: (noteId: string, reminderAt: string | null) =>

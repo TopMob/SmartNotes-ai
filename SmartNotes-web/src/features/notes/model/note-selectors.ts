@@ -59,14 +59,6 @@ function matchesView(note: Note, view: AppView, activeFolderId: string | null) {
   }
 }
 
-function matchesSearch(note: Note, searchQuery: string) {
-  if (!searchQuery.trim()) {
-    return true;
-  }
-
-  return getSearchScore(note, searchQuery) > 0;
-}
-
 function matchesFilter(note: Note, filter: NotesFilter, now: Date) {
   const matchesFolder = !filter.folders.length || filter.folders.includes(note.folderId);
   const matchesTags = !filter.tags.length || filter.tags.every((tag) => note.userTags.includes(tag));
@@ -126,11 +118,13 @@ export function selectVisibleNotes(input: SelectNotesInput) {
   const now = input.now ?? new Date();
   const trimmedSearchQuery = input.searchQuery.trim();
 
-  return input.notes
-    .filter((note) => matchesView(note, input.view, input.activeFolderId))
-    .filter((note) => matchesFilter(note, filter, now))
-    .map((note) => ({ note, searchScore: trimmedSearchQuery ? getSearchScore(note, trimmedSearchQuery) : 0 }))
-    .filter(({ note, searchScore }) => (!trimmedSearchQuery ? true : matchesSearch(note, trimmedSearchQuery) && searchScore > 0))
+  const visible = input.notes.filter(note =>
+    matchesView(note, input.view, input.activeFolderId) && matchesFilter(note, filter, now));
+  if (!trimmedSearchQuery) return visible.sort((a, b) => compareNotes(a, b, filter.sort));
+
+  return visible
+    .map(note => ({ note, searchScore: getSearchScore(note, trimmedSearchQuery) }))
+    .filter(({ searchScore }) => searchScore > 0)
     .sort((left, right) => right.searchScore - left.searchScore || compareNotes(left.note, right.note, filter.sort))
     .map(({ note }) => note);
 }

@@ -21,6 +21,7 @@ type DurableState = {
 
 type NoteCollabSessionValue = {
   doc: Y.Doc;
+  snapshot: YNoteDocSnapshot;
   noteId: string;
   status: NoteCollabStatus;
   error: Error | null;
@@ -41,6 +42,7 @@ type NoteCollabProviderProps = {
 export function NoteCollabSessionProvider({ note, children }: NoteCollabProviderProps) {
   const [session] = useState(() => ({ noteId: note.id, doc: createYDocFromNote(note) }));
   const initial = useRef(note).current;
+  const snapshot = useSessionSnapshot(session.doc);
   const [status, setStatus] = useState<NoteCollabStatus>("hydrating");
   const [error, setError] = useState<Error | null>(null);
   const [hydratedFromQuery, setHydratedFromQuery] = useState(false);
@@ -74,6 +76,7 @@ export function NoteCollabSessionProvider({ note, children }: NoteCollabProvider
   const value = useMemo<NoteCollabSessionValue>(() => {
     return {
       doc: session.doc,
+      snapshot,
       noteId: session.noteId,
       status,
       error,
@@ -82,7 +85,7 @@ export function NoteCollabSessionProvider({ note, children }: NoteCollabProvider
       durableState,
       setDurableState,
     };
-  }, [session, durableState, error, hydratedFromQuery, initial, status]);
+  }, [session, snapshot, durableState, error, hydratedFromQuery, initial, status]);
 
   return <NoteCollabSessionContext.Provider value={value}>{children}</NoteCollabSessionContext.Provider>;
 }
@@ -97,83 +100,28 @@ export function useNoteCollabSession() {
   return value;
 }
 
-export function useNoteCollabSnapshot(): YNoteDocSnapshot {
-  const { doc } = useNoteCollabSession();
+export function useNoteCollabSnapshot() {
+  return useNoteCollabSession().snapshot;
+}
+
+function useSessionSnapshot(doc: Y.Doc) {
   const [snapshot, setSnapshot] = useState(() => readNoteSnapshotFromYDoc(doc));
 
   useEffect(() => {
-    setSnapshot(readNoteSnapshotFromYDoc(doc));
-
-    let timeoutId: number | null = null;
-
-    const handleUpdate = (_update: Uint8Array, origin: unknown) => {
-      if (origin === "note-doc:set-page-content") {
-        if (timeoutId) {
-          window.clearTimeout(timeoutId);
-        }
-        timeoutId = window.setTimeout(() => {
-          setSnapshot(readNoteSnapshotFromYDoc(doc));
-          timeoutId = null;
-        }, 1000);
-      } else {
-        if (timeoutId) {
-          window.clearTimeout(timeoutId);
-          timeoutId = null;
-        }
-        setSnapshot(readNoteSnapshotFromYDoc(doc));
-      }
+    let timer: number | undefined;
+    const refresh = () => setSnapshot(readNoteSnapshotFromYDoc(doc));
+    const onUpdate = (_update: Uint8Array, origin: unknown) => {
+      window.clearTimeout(timer);
+      // Tiptap displays local typing immediately. Other views share one deferred snapshot.
+      if (origin === "note-doc:set-page-content") timer = window.setTimeout(refresh, 1000);
+      else refresh();
     };
-
-    doc.on("update", handleUpdate);
+    doc.on("update", onUpdate);
     return () => {
-      doc.off("update", handleUpdate);
-      if (timeoutId) {
-        window.clearTimeout(timeoutId);
-      }
+      doc.off("update", onUpdate);
+      window.clearTimeout(timer);
     };
   }, [doc]);
 
   return snapshot;
 }
-
-export function useOptionalNoteCollabSnapshot(): YNoteDocSnapshot | null {
-  const value = useContext(NoteCollabSessionContext);
-  const doc = value?.doc;
-  const [snapshot, setSnapshot] = useState(() => doc ? readNoteSnapshotFromYDoc(doc) : null);
-
-  useEffect(() => {
-    if (!doc) return;
-    setSnapshot(readNoteSnapshotFromYDoc(doc));
-
-    let timeoutId: number | null = null;
-
-    const handleUpdate = (_update: Uint8Array, origin: unknown) => {
-      if (origin === "note-doc:set-page-content") {
-        if (timeoutId) {
-          window.clearTimeout(timeoutId);
-        }
-        timeoutId = window.setTimeout(() => {
-          setSnapshot(readNoteSnapshotFromYDoc(doc));
-          timeoutId = null;
-        }, 1000);
-      } else {
-        if (timeoutId) {
-          window.clearTimeout(timeoutId);
-          timeoutId = null;
-        }
-        setSnapshot(readNoteSnapshotFromYDoc(doc));
-      }
-    };
-
-    doc.on("update", handleUpdate);
-    return () => {
-      doc.off("update", handleUpdate);
-      if (timeoutId) {
-        window.clearTimeout(timeoutId);
-      }
-    };
-  }, [doc]);
-
-  return snapshot;
-}
-

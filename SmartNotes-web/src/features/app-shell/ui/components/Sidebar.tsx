@@ -10,7 +10,7 @@ import { motion } from "framer-motion";
 import type { Folder as FolderEntity } from "@/entities/folder";
 import { getUiCopy } from "@/shared/lib/i18n";
 import { type AppView, useUiStore } from "@/shared/store/ui-store";
-import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
+import { EMPTY_NOTES, useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { LogoMark } from "@/shared/ui/logo-mark";
 import { useAuthStore } from "@/features/auth/model/auth-store";
 import { useAdminAccess } from "@/features/auth/hooks/use-admin-access";
@@ -108,7 +108,7 @@ export const Sidebar = React.memo(function Sidebar({ copy, currentView, folders,
   const developerMode = useUiStore((s) => s.developerMode);
   const toggleDeveloperMode = useUiStore((s) => s.toggleDeveloperMode);
   const user = useAuthStore((state) => state.user);
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
 
   const [foldersExpanded, setFoldersExpanded] = React.useState(() => {
     if (typeof window !== "undefined") {

@@ -49,7 +49,7 @@ import { useAuthActions } from "@/features/auth/hooks/use-auth-actions";
 import { useAuthStore } from "@/features/auth/model/auth-store";
 import { useFoldersQuery } from "@/features/folders/hooks/use-folders-query";
 import { useNoteActions } from "@/features/notes/hooks/use-note-mutations";
-import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
+import { EMPTY_NOTES, useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { parseImportedNotesFile } from "@/features/notes/lib/note-import";
 import { useSettingsActions } from "@/features/settings/hooks/use-settings-mutations";
 import { useSettingsQuery } from "@/features/settings/hooks/use-settings-query";
@@ -90,7 +90,7 @@ export default function SettingsClient({ initialDriveConnected }: SettingsClient
   const lang = draftSettings?.lang ?? settings?.lang ?? "ru";
   const copy = getUiCopy(lang);
   const { data: folders = [] } = useFoldersQuery();
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
   const user = useAuthStore((state) => state.user);
   const isAdmin = useAdminAccess();
   const developerMode = useUiStore((s) => s.developerMode);

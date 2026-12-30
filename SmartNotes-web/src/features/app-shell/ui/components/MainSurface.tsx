@@ -1,20 +1,21 @@
 import { Brain, Folder, Heart, RotateCcw, Shield, Sparkles } from "lucide-react";
-import { useMemo, useState, useEffect } from "react";
-import { useWindowVirtualizer } from "@tanstack/react-virtual";
+import { useMemo, useState, useEffect, useRef, useCallback, useLayoutEffect } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { motion, AnimatePresence } from "framer-motion";
 
 import type { Folder as FolderEntity } from "@/entities/folder";
 import type { Note } from "@/entities/note";
 import { useFolderActions } from "@/features/folders/hooks/use-folder-mutations";
 import { useFoldersQuery } from "@/features/folders/hooks/use-folders-query";
-import { useNoteActions } from "@/features/notes/hooks/use-note-mutations";
+import { normalizeNotePatch } from "@/features/notes/lib/note-utils";
+import { useNoteActions, useUpdateNoteMutation, useReorderNotesMutation } from "@/features/notes/hooks/use-note-mutations";
 import { selectPinnedGroups } from "@/features/notes/model/note-selectors";
 import { useAuthStore } from "@/features/auth/model/auth-store";
 import { useAdminAccess } from "@/features/auth/hooks/use-admin-access";
 import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 
 
-import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
+import { EMPTY_NOTES, useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { listPendingAiAnalysis, clearAiAnalysisQueue } from "@/services/ai/ai-queue";
 import { listCollabDiagnostics, getMediaDiagnostic } from "@/services/diagnostics/runtime-diagnostics";
 import { useSyncQueue } from "@/services/sync/sync-queue";
@@ -117,7 +118,7 @@ export function MainSurface({ copy, view, folders, hiddenFolders, trashedFolders
 }
 
 function FoldersGrid({ folders, mode, emptyText, folderViewMode, onOpenFolder }: { folders: FolderEntity[]; mode: "active" | "hidden"; emptyText: string; folderViewMode: "compact" | "full"; onOpenFolder: (folder: FolderEntity) => void }) {
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
   const { unhideFolder } = useFolderActions();
   const notesCountByFolderId = useMemo(() => {
     const counts = new Map<string, number>();
@@ -273,44 +274,44 @@ function TrashView({ copy, notes, notesPerPage, trashedFolders, onOpenNote, onOp
   );
 }
 
+function columnCount() {
+  if (typeof window === "undefined") return 1;
+  const width = window.innerWidth;
+  return width >= 1024 ? 4 : width >= 768 ? 3 : width >= 640 ? 2 : 1;
+}
+
 function NotesView({ copy, title: _title, notes, semanticNotes, semanticLoading, notesPerPage, emptyText: _emptyText, onOpenNote, onOpenSheet, view }: { copy: ReturnType<typeof getUiCopy>; title: string; notes: Note[]; semanticNotes: Note[]; semanticLoading: boolean; notesPerPage: number; emptyText: string; onOpenNote: (noteId: string) => void; onOpenSheet: (sheet: Exclude<SheetName, null>, anchor?: SheetAnchor | null) => void; view: AppView }) {
   const { data: folders = [] } = useFoldersQuery();
-  const [displayLimit, setDisplayLimit] = useState<number>(notesPerPage);
+  const { hasNextPage, fetchNextPage, isFetchingNextPage } = useNotesFlat();
+  const [extra, setExtra] = useState(0);
+  const displayLimit = notesPerPage + extra;
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const scrollParent = useCallback(() => {
+    return view === "trash" ? container?.parentElement ?? null : container;
+  }, [container, view]);
   const visibleFolders = useMemo(() => folders.filter((folder) => !folder.trashedAt && !folder.isHidden), [folders]);
 
   const { pinned, unpinned } = useMemo(() => selectPinnedGroups(notes), [notes]);
 
-  const pinnedVisible = pinned.slice(0, displayLimit);
-  const unpinnedVisible = unpinned.slice(0, Math.max(displayLimit - pinnedVisible.length, 0));
-  const hasMore = displayLimit < notes.length;
-
-  const [columns, setColumns] = useState(1);
-  useEffect(() => {
-    const updateColumns = () => {
-      const w = window.innerWidth;
-      if (w >= 1024) setColumns(4);
-      else if (w >= 768) setColumns(3);
-      else if (w >= 640) setColumns(2);
-      else setColumns(1);
-    };
-    updateColumns();
-    window.addEventListener("resize", updateColumns);
-    return () => window.removeEventListener("resize", updateColumns);
-  }, []);
-
-  const unpinnedRows = useMemo(() => {
-    const chunks = [];
-    for (let i = 0; i < unpinnedVisible.length; i += columns) {
-      chunks.push(unpinnedVisible.slice(i, i + columns));
-    }
-    return chunks;
-  }, [unpinnedVisible, columns]);
-
-  const virtualizer = useWindowVirtualizer({
-    count: unpinnedRows.length,
-    estimateSize: () => (columns === 1 ? 160 : 200),
-    overscan: 3,
-  });
+  const pinnedVisible = useMemo(() => pinned.slice(0, displayLimit), [pinned, displayLimit]);
+  const unpinnedVisible = useMemo(() => unpinned.slice(0, Math.max(displayLimit - pinnedVisible.length, 0)),
+    [unpinned, displayLimit, pinnedVisible.length]);
+  const hasMore = displayLimit < notes.length || hasNextPage;
+  const moreButton = hasMore ? (
+    <div className="mt-8 flex justify-center pb-8">
+      <button
+        className="rounded-2xl border border-border bg-surface-strong px-6 py-3 text-sm font-black text-foreground/72 hover:bg-surface transition-colors"
+        disabled={isFetchingNextPage}
+        onClick={() => {
+          if (hasNextPage && displayLimit + notesPerPage > notes.length) void fetchNextPage({ cancelRefetch: false });
+          setExtra(value => value + notesPerPage);
+        }}
+        type="button"
+      >
+        {(copy.shell.actions as Record<string, string>)?.loadMore || "Показать еще"}
+      </button>
+    </div>
+  ) : null;
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -324,7 +325,12 @@ function NotesView({ copy, title: _title, notes, semanticNotes, semanticLoading,
     })
   );
 
-  const { reorderNotes } = useNoteActions();
+  const { mutate: reorderNotes } = useReorderNotesMutation();
+  const { mutate: updateNote } = useUpdateNoteMutation();
+  const onToggle = useCallback((note: Note, field: "pinned" | "favorite") => {
+    const patch = normalizeNotePatch({ [field]: !note[field] }, { scheduleAnalysis: false, keepTimestamp: true });
+    updateNote({ noteId: note.id, patch });
+  }, [updateNote]);
   const setNotesSort = useUiStore((state) => state.setNotesSort);
 
   function handleDragEnd(event: DragEndEvent) {
@@ -353,6 +359,7 @@ function NotesView({ copy, title: _title, notes, semanticNotes, semanticLoading,
           <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-[1.8rem] bg-accent/10 text-accent"><Sparkles className="h-9 w-9" /></div>
           <h2 className="mt-6 text-2xl font-black tracking-tight sm:text-3xl">Здесь пока пусто</h2>
           <p className="mt-3 text-sm leading-6 text-foreground/58">Создайте первую заметку, чтобы она появилась в этом разделе.</p>
+          {moreButton}
         </div>
       </div>
     );
@@ -360,7 +367,7 @@ function NotesView({ copy, title: _title, notes, semanticNotes, semanticLoading,
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <div className="content-scrollable space-y-5 p-3 sm:p-4">
+      <div ref={setContainer} className="content-scrollable space-y-5 p-3 sm:p-4">
         {pinnedVisible.length ? (
           <section>
             <div className="mb-3 flex items-center gap-2 text-sm font-black uppercase tracking-[0.2em] text-accent">
@@ -370,7 +377,7 @@ function NotesView({ copy, title: _title, notes, semanticNotes, semanticLoading,
             <SortableContext items={pinnedVisible.map((n) => n.id)} strategy={rectSortingStrategy}>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3 sm:gap-[14px]">
                 {pinnedVisible.map((note) => (
-                  <NoteCard key={note.id} folders={visibleFolders} note={note} onOpenNote={onOpenNote} onOpenSheet={onOpenSheet} view={view} />
+                  <NoteCard onToggle={onToggle} key={note.id} folders={visibleFolders} note={note} onOpenNote={onOpenNote} onOpenSheet={onOpenSheet} view={view} />
                 ))}
               </div>
             </SortableContext>
@@ -390,7 +397,7 @@ function NotesView({ copy, title: _title, notes, semanticNotes, semanticLoading,
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3 sm:gap-[14px]">
                 {semanticNotes.map((note) => (
-                  <NoteCard key={`semantic-${note.id}`} folders={visibleFolders} note={note} onOpenNote={onOpenNote} onOpenSheet={onOpenSheet} view={view} />
+                  <NoteCard onToggle={onToggle} key={`semantic-${note.id}`} folders={visibleFolders} note={note} onOpenNote={onOpenNote} onOpenSheet={onOpenSheet} view={view} />
                 ))}
               </div>
             )}
@@ -400,57 +407,111 @@ function NotesView({ copy, title: _title, notes, semanticNotes, semanticLoading,
         {unpinnedVisible.length ? (
           <section>
             <div className="mb-3 text-sm font-black uppercase tracking-[0.2em] text-foreground/42">{copy.shell.sections.notes}</div>
-            <SortableContext items={unpinnedVisible.map((n) => n.id)} strategy={rectSortingStrategy}>
-              <div
-                style={{
-                  height: `${virtualizer.getTotalSize()}px`,
-                  width: "100%",
-                  position: "relative",
-                }}
-              >
-                {virtualizer.getVirtualItems().map((virtualRow) => {
-                  const rowNotes = unpinnedRows[virtualRow.index];
-                  return (
-                    <div
-                      key={virtualRow.key}
-                      data-index={virtualRow.index}
-                      ref={virtualizer.measureElement}
-                      style={{
-                        position: "absolute",
-                        top: 0,
-                        left: 0,
-                        width: "100%",
-                        transform: `translateY(${virtualRow.start}px)`,
-                      }}
-                    >
-                      <div className="grid gap-3 sm:gap-[14px] pb-3 sm:pb-[14px]" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-                        {rowNotes.map((note) => (
-                          <NoteCard key={note.id} folders={visibleFolders} note={note} onOpenNote={onOpenNote} onOpenSheet={onOpenSheet} view={view} />
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </SortableContext>
+            <NoteGrid
+              unpinnedVisible={unpinnedVisible}
+              precedingCount={pinnedVisible.length + semanticNotes.length + Number(semanticLoading)}
+              scrollParent={scrollParent}
+              folders={visibleFolders}
+              onToggle={onToggle}
+              onOpenNote={onOpenNote}
+              onOpenSheet={onOpenSheet}
+              view={view}
+            />
           </section>
         ) : null}
 
-        {hasMore ? (
-          <div className="mt-8 flex justify-center pb-8">
-            <button
-              className="rounded-2xl border border-border bg-surface-strong px-6 py-3 text-sm font-black text-foreground/72 hover:bg-surface transition-colors"
-              onClick={() => setDisplayLimit(limit => limit + notesPerPage)}
-              type="button"
-            >
-              {(copy.shell.actions as Record<string, string>)?.loadMore || "Показать еще"}
-            </button>
-          </div>
-        ) : null}
+        {moreButton}
       </div>
     </DndContext>
   );
 }
+
+type NoteGridProps = Omit<React.ComponentProps<typeof NoteCard>, "note"> & {
+  unpinnedVisible: Note[];
+  precedingCount: number;
+  scrollParent: () => HTMLElement | null;
+};
+
+function NoteGrid({ unpinnedVisible, precedingCount, scrollParent, folders, onToggle, onOpenNote, onOpenSheet, view }: NoteGridProps) {
+  "use no memo"; // TanStack Virtual returns a mutable instance that changes on scroll.
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
+  const [columns, setColumns] = useState(columnCount);
+  useEffect(() => {
+    const updateColumns = () => setColumns(columnCount());
+    window.addEventListener("resize", updateColumns);
+    return () => window.removeEventListener("resize", updateColumns);
+  }, []);
+
+  const unpinnedRows = useMemo(() => {
+    const chunks = [];
+    for (let i = 0; i < unpinnedVisible.length; i += columns) {
+      chunks.push(unpinnedVisible.slice(i, i + columns));
+    }
+    return chunks;
+  }, [unpinnedVisible, columns]);
+
+  useLayoutEffect(() => {
+    const parent = scrollParent();
+    const grid = gridRef.current;
+    if (!parent || !grid) return;
+    const measure = () => setScrollMargin(grid.getBoundingClientRect().top - parent.getBoundingClientRect().top + parent.scrollTop);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(parent);
+    for (const section of parent.querySelectorAll("section")) {
+      if (!section.contains(grid)) observer.observe(section);
+    }
+    return () => observer.disconnect();
+  }, [scrollParent, precedingCount, unpinnedRows.length]);
+
+  // eslint-disable-next-line react-hooks/incompatible-library -- NoteGrid opts out of compiler memoization and keeps the mutable virtualizer private.
+  const virtualizer = useVirtualizer({
+    getScrollElement: scrollParent,
+    scrollMargin,
+    count: unpinnedRows.length,
+    estimateSize: () => 214,
+    overscan: 2,
+  });
+
+  return (
+    <SortableContext items={unpinnedVisible.map((n) => n.id)} strategy={rectSortingStrategy}>
+      <div
+        ref={gridRef}
+        style={{
+          height: `${virtualizer.getTotalSize()}px`,
+          width: "100%",
+          position: "relative",
+        }}
+      >
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const rowNotes = unpinnedRows[virtualRow.index];
+          return (
+            <div
+              key={virtualRow.key}
+              data-index={virtualRow.index}
+              ref={virtualizer.measureElement}
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                width: "100%",
+                transform: `translateY(${virtualRow.start - scrollMargin}px)`,
+              }}
+            >
+              <div className="grid gap-3 sm:gap-[14px] pb-3 sm:pb-[14px]" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+                {rowNotes.map((note) => (
+                  <NoteCard onToggle={onToggle} key={note.id} folders={folders} note={note} onOpenNote={onOpenNote} onOpenSheet={onOpenSheet} view={view} />
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </SortableContext>
+  );
+}
+
 function AdminToolsView({ notes }: { notes: Note[] }) {
   const [tab, setTab] = useState<"overview" | "feedback" | "admins" | "diagnostics">("overview");
 

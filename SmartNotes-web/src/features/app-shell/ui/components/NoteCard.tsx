@@ -1,9 +1,8 @@
 import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 import { Heart, MoreHorizontal, Pin, Lock, Users } from "lucide-react";
-import { useState, memo } from "react";
+import { useMemo, memo } from "react";
 import type { Folder as FolderEntity } from "@/entities/folder";
 import type { Note } from "@/entities/note";
-import { useNoteActions } from "@/features/notes/hooks/use-note-mutations";
 import { maskLockedPreview } from "@/features/lock-center/lib/lock-service";
 import { useNoteUiStore } from "@/features/notes/model/note-ui-store";
 import { useLockStore } from "@/features/lock-center/model/lock-store";
@@ -16,15 +15,14 @@ import { getSheetAnchor, stripHtml, type SheetAnchor, type SheetName } from "./s
 
 type NoteCardProps = {
   note: Note;
+  onToggle: (note: Note, field: "favorite" | "pinned") => void;
   folders: FolderEntity[];
   onOpenNote: (noteId: string) => void;
   onOpenSheet: (sheet: Exclude<SheetName, null>, anchor: SheetAnchor) => void;
   view: AppView;
 };
 
-export const NoteCard = memo(function NoteCard({ note, folders, onOpenNote, onOpenSheet, view }: NoteCardProps) {
-  const [_folderPickerOpen, setFolderPickerOpen] = useState(false);
-  const { toggleFavorite, togglePinned } = useNoteActions();
+export const NoteCard = memo(function NoteCard({ note, folders, onToggle, onOpenNote, onOpenSheet, view }: NoteCardProps) {
   const setCurrentNoteId = useNoteUiStore((state) => state.setCurrentNoteId);
   const currentUserId = useAuthStore((state) => state.user?.id);
   const isShared = (note.access && note.access.length > 0) || (note.ownerId && note.ownerId !== currentUserId && currentUserId !== "local-user" && currentUserId !== undefined);
@@ -39,18 +37,15 @@ export const NoteCard = memo(function NoteCard({ note, folders, onOpenNote, onOp
     zIndex: isDragging ? 50 : undefined,
   };
 
-  const previewText = note.lock && !isUnlocked ? maskLockedPreview(note.id) : stripHtml(note.content);
+  const previewText = useMemo(
+    () => note.lock && !isUnlocked ? maskLockedPreview(note.id) : stripHtml(note.content).slice(0, 512),
+    [note.lock, isUnlocked, note.id, note.content],
+  );
   const reminderLabel = note.reminderAt
     ? new Date(note.reminderAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
     : null;
 
   const folder = folders.find((f) => f.id === note.folderId) ?? null;
-
-  function _openReminderSheet(anchor: SheetAnchor) {
-    setCurrentNoteId(note.id);
-    onOpenSheet("reminder", anchor);
-    setFolderPickerOpen(false);
-  }
 
   return (
     <article
@@ -64,10 +59,10 @@ export const NoteCard = memo(function NoteCard({ note, folders, onOpenNote, onOp
       <div className="absolute right-3 top-3 z-20 flex items-start gap-1">
         {view === "trash" ? null : (
           <>
-            <button className={`flex h-9 w-9 items-center justify-center rounded-xl bg-surface/92 backdrop-blur hover:bg-background ${note.pinned ? "text-accent" : "text-foreground/56"}`} onClick={(e) => { e.stopPropagation(); void togglePinned(note.id); }} type="button">
+            <button className={`flex h-9 w-9 items-center justify-center rounded-xl bg-surface/92 backdrop-blur hover:bg-background ${note.pinned ? "text-accent" : "text-foreground/56"}`} onClick={(e) => { e.stopPropagation(); onToggle(note, "pinned"); }} type="button">
               <Pin className={`h-4 w-4 ${note.pinned ? "fill-current" : ""}`} />
             </button>
-            <button className={`flex h-9 w-9 items-center justify-center rounded-xl bg-surface/92 backdrop-blur hover:bg-background ${note.favorite ? "text-rose-500" : "text-foreground/56"}`} onClick={(e) => { e.stopPropagation(); void toggleFavorite(note.id); }} type="button">
+            <button className={`flex h-9 w-9 items-center justify-center rounded-xl bg-surface/92 backdrop-blur hover:bg-background ${note.favorite ? "text-rose-500" : "text-foreground/56"}`} onClick={(e) => { e.stopPropagation(); onToggle(note, "favorite"); }} type="button">
               <Heart className={`h-4 w-4 ${note.favorite ? "fill-current" : ""}`} />
             </button>
           </>

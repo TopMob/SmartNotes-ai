@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/features/auth/model/auth-store";
-import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
+import { EMPTY_NOTES, useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { useFoldersQuery } from "@/features/folders/hooks/use-folders-query";
 import { queryKeys } from "@/shared/lib/react-query/query-keys";
 import { isGuestUser } from "@/features/auth/lib/guest-session";
@@ -38,7 +38,7 @@ function generateId() {
 export function useAiChat({ activeNote, onOpenNote, open }: UseAiChatProps) {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
   const { data: rawFolders = [] } = useFoldersQuery();
 
   const [messages, setMessages] = useState<Message[]>([]);

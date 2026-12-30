@@ -77,11 +77,11 @@ export function useDurableNoteSave() {
         client.setQueryData<typeof initial>(key, cached =>
           cached && Date.parse(cached.updatedAt) > Date.parse(saved.updatedAt) ? cached : saved);
         last.current = null;
+        void client.invalidateQueries({ queryKey: queryKeys.notes(scope) });
       }
       if (!dirty.current && !active.current) {
         setDurableState({ isSaving: false, lastSavedAt: Date.now(), error: null, hasUnsavedChanges: false });
       }
-      void client.invalidateQueries({ queryKey: queryKeys.notes(scope) });
     }
     function changed(_update: Uint8Array, origin: unknown) {
       if (typeof origin !== "string" || !origin.startsWith("note-doc:") || origin === "note-doc:hydrate") return;
@@ -121,7 +121,7 @@ export function useDurableNoteSave() {
       window.clearTimeout(timer.current);
       window.clearTimeout(refresh);
       backup();
-      void flush().then(invalidate);
+      if (active.current || last.current) void flush().then(invalidate);
     };
   }, [client, doc, flush, key, noteId, scope, setDurableState, snapshot, status]);
 

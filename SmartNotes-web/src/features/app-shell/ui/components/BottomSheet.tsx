@@ -10,7 +10,7 @@ import { useFoldersQuery } from "@/features/folders/hooks/use-folders-query";
 import { LockModal } from "@/features/lock-center/ui/lock-modal";
 import { useLockStore } from "@/features/lock-center/model/lock-store";
 import { useNoteActions } from "@/features/notes/hooks/use-note-mutations";
-import { useNoteDetails, useNotesFlat } from "@/features/notes/hooks/use-notes-query";
+import { EMPTY_NOTES, useNoteDetails, useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { useNoteUiStore } from "@/features/notes/model/note-ui-store";
 import { useSettingsQuery } from "@/features/settings/hooks/use-settings-query";
 import { publish } from "@/services/event-bus";
@@ -172,7 +172,7 @@ async function copyNoteText(note: Note) {
 function NoteActionSheet({ copy, onOpenSheet, onClose, onCloseEditor }: { copy: ReturnType<typeof getUiCopy>; onOpenSheet?: (name: Exclude<SheetName, null>, anchor?: SheetAnchor | null) => void; onClose: () => void; onCloseEditor?: () => void }) {
   const { data: settings } = useSettingsQuery();
   const lang = settings?.lang ?? "ru";
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
   const { data: folders = [] } = useFoldersQuery();
   const { setArchived, trashNote, restoreNote, permanentlyDeleteNote } = useNoteActions();
   const currentNoteId = useNoteUiStore((state) => state.currentNoteId);
@@ -341,7 +341,7 @@ function NoteFolderPickerContent({
   copy: ReturnType<typeof getUiCopy>;
   onClose: () => void;
 }) {
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
   const { data: folders = [] } = useFoldersQuery();
   const { moveNoteToFolder } = useNoteActions();
   const currentNoteId = useNoteUiStore((state) => state.currentNoteId);
@@ -383,7 +383,7 @@ function NoteExportContent({
 }: {
   onClose: () => void;
 }) {
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
   const { data: settings } = useSettingsQuery();
   const lang = settings?.lang ?? "ru";
   const currentNoteId = useNoteUiStore((state) => state.currentNoteId);
@@ -728,7 +728,7 @@ function PagesContent({ copy }: { copy: ReturnType<typeof getUiCopy> }) {
 }
 
 function LockContent({ copy, onClose, onOpenEditor }: { copy: ReturnType<typeof getUiCopy>; onClose: () => void; onOpenEditor?: () => void }) {
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
   const currentNoteId = useNoteUiStore((state) => state.currentNoteId);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -908,7 +908,7 @@ function CreateFolderContent({ copy, onClose }: { copy: ReturnType<typeof getUiC
 }
 
 function ReminderContent({ copy, onClose }: { copy: ReturnType<typeof getUiCopy>; onClose: () => void }) {
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
   const { setReminder } = useNoteActions();
   const currentNoteId = useNoteUiStore((state) => state.currentNoteId);
   const { data: noteDetails } = useNoteDetails(currentNoteId);
@@ -1043,7 +1043,7 @@ function ReminderContent({ copy, onClose }: { copy: ReturnType<typeof getUiCopy>
 // Removed DiagnosticsContent
 
 function ShareContent() {
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
   const currentNoteId = useNoteUiStore((state) => state.currentNoteId);
   const { data: noteDetails } = useNoteDetails(currentNoteId);
   const note = noteDetails ?? notes.find((item) => item.id === currentNoteId) ?? null;

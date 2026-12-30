@@ -1,19 +1,23 @@
 "use client";
 
 import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { infiniteQueryOptions, useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 
+import type { Note } from "@/entities/note";
 import { useAuthStore } from "@/features/auth/model/auth-store";
-import { notesRepository, type PaginationCursor } from "@/features/notes/api/notes-repository";
+import { notesRepository, type PaginationCursor, type PaginatedResult } from "@/features/notes/api/notes-repository";
 import { queryKeys } from "@/shared/lib/react-query/query-keys";
 
 const DEFAULT_PAGE_SIZE = 50;
 
-export function useNotesQuery() {
-  const authStatus = useAuthStore((state) => state.status);
-  const userId = useAuthStore((state) => state.user?.id ?? "local-user");
+export const EMPTY_NOTES: Note[] = [];
 
-  return useInfiniteQuery({
+function flattenNotes(result: InfiniteData<PaginatedResult<Note>>) {
+  return result.pages.length === 1 ? result.pages[0].data : result.pages.flatMap(page => page.data);
+}
+
+export function notesQueryOptions(userId: string) {
+  return infiniteQueryOptions({
     networkMode: "always",
     queryKey: queryKeys.notes(userId),
     queryFn: ({ pageParam }) => notesRepository.list(pageParam),
@@ -22,17 +26,17 @@ export function useNotesQuery() {
       if (!lastPage.hasMore || !lastPage.nextCursor) return undefined;
       return { limit: DEFAULT_PAGE_SIZE, cursor: lastPage.nextCursor };
     },
-    enabled: authStatus !== "loading",
   });
 }
 
-/** Flat list of all notes from all pages */
 export function useNotesFlat() {
-  const query = useNotesQuery();
-  return {
-    ...query,
-    data: query.data?.pages.flatMap((page) => page.data) ?? [],
-  };
+  const authStatus = useAuthStore(state => state.status);
+  const userId = useAuthStore(state => state.user?.id ?? "local-user");
+  return useInfiniteQuery({
+    ...notesQueryOptions(userId),
+    select: flattenNotes,
+    enabled: authStatus !== "loading",
+  });
 }
 
 export function useNoteDetails(noteId: string | null) {

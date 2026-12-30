@@ -7,9 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { Folder as FolderEntity } from "@/entities/folder";
 import type { Note } from "@/entities/note";
-import { NoteCollabSessionProvider } from "@/features/editor-collab/hooks/use-note-collab-session";
 import { useFoldersQuery } from "@/features/folders/hooks/use-folders-query";
-import { useNoteDetails, useNotesFlat, useInvitesQuery } from "@/features/notes/hooks/use-notes-query";
+import { EMPTY_NOTES, useNoteDetails, useNotesFlat, useInvitesQuery } from "@/features/notes/hooks/use-notes-query";
 import { selectVisibleNotes } from "@/features/notes/model/note-selectors";
 import { useNoteUiStore } from "@/features/notes/model/note-ui-store";
 import { useSettingsQuery } from "@/features/settings/hooks/use-settings-query";
@@ -27,18 +26,18 @@ import { Sidebar } from "./components/Sidebar";
 import { useAppShellState } from "./hooks/use-app-shell-state";
 import { useNoteInteractions } from "./hooks/use-note-interactions";
 import { useReminderEffects } from "./hooks/use-reminder-effects";
-import { BottomSheet } from "./components/BottomSheet";
 import dynamic from "next/dynamic";
-const EditorOverlay = dynamic(() => import("./components/EditorOverlay").then(mod => mod.EditorOverlay), { ssr: false });
+const EditorSession = dynamic(() => import("./components/EditorOverlay").then(mod => mod.EditorSession), { ssr: false });
+const BottomSheet = dynamic(() => import("./components/BottomSheet").then(mod => mod.BottomSheet), { ssr: false });
+const AiChatPanel = dynamic(() => import("@/features/ai-engine/ui/AiChatPanel").then(mod => mod.AiChatPanel), { ssr: false });
 import { TopFiltersPopup } from "./components/TopFiltersPopup";
-import { AiChatPanel } from "@/features/ai-engine/ui/AiChatPanel";
 import { CommandPalette } from "./components/CommandPalette";
 import { LockManager } from "@/features/lock-center/ui/lock-manager";
 
 export function SmartNotesShell() {
 
   const { data: rawFolders = [] } = useFoldersQuery();
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
   const { data: settings } = useSettingsQuery();
   const user = useAuthStore((state) => state.user);
   const { data: invites = [] } = useInvitesQuery();
@@ -54,6 +53,10 @@ export function SmartNotesShell() {
   const desktopSidebarOpen = useUiStore((state) => state.desktopSidebarOpen);
   const desktopSidebarPinned = useUiStore((state) => state.desktopSidebarPinned);
   const aiChatOpen = useUiStore((state) => state.aiChatOpen);
+  const [chatMounted, setChatMounted] = useState(false);
+  useEffect(() => {
+    if (aiChatOpen) setChatMounted(true);
+  }, [aiChatOpen]);
   const toggleAiChat = useUiStore((state) => state.toggleAiChat);
   const setView = useUiStore((state) => state.setView);
   const setActiveFolderId = useUiStore((state) => state.setActiveFolderId);
@@ -113,13 +116,16 @@ export function SmartNotesShell() {
     if (draftNote && draftNote.id === currentNoteId) return draftNote;
     return noteDetailsQuery.data ?? null;
   }, [currentNoteId, draftNote, noteDetailsQuery.data]);
-  const visibleNotes = useMemo(
-    () => selectVisibleNotes({ notes, view, activeFolderId, searchQuery, filter: notesFilter }),
-    [activeFolderId, notes, notesFilter, searchQuery, view],
-  );
+  const handleOpenNote = useCallback((id: string) => openNote(id, notes), [openNote, notes]);
   const semanticCandidates = useMemo(
     () => selectVisibleNotes({ notes, view, activeFolderId, searchQuery: "", filter: notesFilter }),
     [activeFolderId, notes, notesFilter, view],
+  );
+  const visibleNotes = useMemo(
+    () => searchQuery.trim()
+      ? selectVisibleNotes({ notes, view, activeFolderId, searchQuery, filter: notesFilter })
+      : semanticCandidates,
+    [activeFolderId, notes, notesFilter, searchQuery, view, semanticCandidates],
   );
   const semanticNotes = useMemo(() => {
     if (!searchQuery.trim()) {
@@ -302,7 +308,7 @@ export function SmartNotesShell() {
             />
           ) : null}
 
-          <MainSurface copy={copy} activeFolder={activeFolder} folderViewMode={folderViewMode} folders={folders} hiddenFolders={hiddenFolders} notes={visibleNotes} semanticNotes={semanticNotes} semanticLoading={semanticLoading} notesPerPage={notesPerPage} onOpenFolder={openFolder} onOpenNote={(id) => openNote(id, notes)} onOpenSheet={shellState.openSheet} trashedFolders={trashedFolders} view={view} />
+          <MainSurface copy={copy} activeFolder={activeFolder} folderViewMode={folderViewMode} folders={folders} hiddenFolders={hiddenFolders} notes={visibleNotes} semanticNotes={semanticNotes} semanticLoading={semanticLoading} notesPerPage={notesPerPage} onOpenFolder={openFolder} onOpenNote={handleOpenNote} onOpenSheet={shellState.openSheet} trashedFolders={trashedFolders} view={view} />
         </div>
       </div>
 
@@ -329,23 +335,22 @@ export function SmartNotesShell() {
       )}
 
       {/* AI Notes Chat Panel - Gmail-style slide-in from right ✨ */}
-      <AiChatPanel copy={copy} onOpenNote={(id) => openNote(id, notes)} activeNote={currentNote} />
+      {(chatMounted || aiChatOpen) && <AiChatPanel copy={copy} onOpenNote={handleOpenNote} activeNote={currentNote} />}
 
       {/* Command Palette - Cmd+K */}
       <CommandPalette
-        onOpenNote={(id) => openNote(id, notes)}
+        onOpenNote={handleOpenNote}
         onCreateNote={createNoteDraft}
       />
 
       {shellState.editorOpen && currentNote ? (
         <EditorErrorBoundary>
-          <NoteCollabSessionProvider key={currentNote.id} note={currentNote}>
-            <EditorOverlay note={currentNote} onClose={closeEditor} onOpenSheet={shellState.openSheet} toolbarVisible={shellState.toolbarVisible} setToolbarVisible={shellState.setToolbarVisible} />
-            <BottomSheet activeFolder={activeFolder} editorDirty={editorDirty} isDesktop={shellState.isDesktop} sheet={shellState.sheet} onClose={handleCloseSheet} onCloseWithoutClear={() => shellState.setSheet(null)} onOpenSheet={shellState.openSheet} onOpenEditor={() => shellState.setEditorOpen(true)} onCloseEditor={closeEditor} onGoBack={shellState.goBackSheet} hasHistory={shellState.sheetHistory.length > 0} />
-          </NoteCollabSessionProvider>
+          <EditorSession key={currentNote.id} note={currentNote} onClose={closeEditor} onOpenSheet={shellState.openSheet} toolbarVisible={shellState.toolbarVisible} setToolbarVisible={shellState.setToolbarVisible}>
+            {shellState.sheet && <BottomSheet activeFolder={activeFolder} editorDirty={editorDirty} isDesktop={shellState.isDesktop} sheet={shellState.sheet} onClose={handleCloseSheet} onCloseWithoutClear={() => shellState.setSheet(null)} onOpenSheet={shellState.openSheet} onOpenEditor={() => shellState.setEditorOpen(true)} onCloseEditor={closeEditor} onGoBack={shellState.goBackSheet} hasHistory={shellState.sheetHistory.length > 0} />}
+          </EditorSession>
         </EditorErrorBoundary>
       ) : null}
-      {!shellState.editorOpen || !currentNote ? <BottomSheet activeFolder={activeFolder} editorDirty={editorDirty} isDesktop={shellState.isDesktop} sheet={shellState.sheet} onClose={handleCloseSheet} onCloseWithoutClear={() => shellState.setSheet(null)} onOpenSheet={shellState.openSheet} onOpenEditor={() => shellState.setEditorOpen(true)} onCloseEditor={closeEditor} onGoBack={shellState.goBackSheet} hasHistory={shellState.sheetHistory.length > 0} /> : null}
+      {shellState.sheet && (!shellState.editorOpen || !currentNote) ? <BottomSheet activeFolder={activeFolder} editorDirty={editorDirty} isDesktop={shellState.isDesktop} sheet={shellState.sheet} onClose={handleCloseSheet} onCloseWithoutClear={() => shellState.setSheet(null)} onOpenSheet={shellState.openSheet} onOpenEditor={() => shellState.setEditorOpen(true)} onCloseEditor={closeEditor} onGoBack={shellState.goBackSheet} hasHistory={shellState.sheetHistory.length > 0} /> : null}
       
       <LockManager />
       <GuestSessionManager />

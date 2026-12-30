@@ -33,7 +33,7 @@ import {
 
 import { useAdminAccess } from "@/features/auth/hooks/use-admin-access";
 import type { Note } from "@/entities/note";
-import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
+import { EMPTY_NOTES, useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { scoreSearchMatch } from "@/shared/lib/search";
 import { useUiStore } from "@/shared/store/ui-store";
 import Link from "next/link";
@@ -172,7 +172,7 @@ export function CommandPalette({ onOpenNote, onCreateNote }: CommandPaletteProps
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const { data: allNotes = [] } = useNotesFlat();
+  const { data: allNotes = EMPTY_NOTES } = useNotesFlat();
   const toggleAiChat = useUiStore((s) => s.toggleAiChat);
   const setView = useUiStore((s) => s.setView);
   const deferredQuery = useDeferredValue(query);
@@ -292,6 +292,7 @@ export function CommandPalette({ onOpenNote, onCreateNote }: CommandPaletteProps
 
 
   const matchedNotes = useMemo(() => {
+    if (!open) return [];
     const q = deferredQuery.trim();
     if (!q) return allNotes.filter((n) => !n.trashedAt).slice(0, 6);
     return allNotes
@@ -301,7 +302,7 @@ export function CommandPalette({ onOpenNote, onCreateNote }: CommandPaletteProps
       .sort((a, b) => b.score - a.score)
       .map(({ note }) => note)
       .slice(0, 8);
-  }, [deferredQuery, allNotes]);
+  }, [open, deferredQuery, allNotes]);
 
 
   const matchedActions = useMemo(() => {

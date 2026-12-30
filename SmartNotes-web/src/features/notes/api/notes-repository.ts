@@ -17,24 +17,29 @@ async function cacheRows(scope: string, rows: NoteRow[], includePending: boolean
   const notes = tx.objectStore("notes");
   const pending = tx.objectStore("pending");
   const result = new Map<string, Note>();
-  for (const row of rows) {
-    if (await pending.getKey(row.id)) continue;
+  // Queue independent reads together so one page does not require a round trip per record.
+  const [pendingIds, cachedRows] = await Promise.all([
+    pending.getAllKeys(),
+    Promise.all(rows.map(row => notes.get(row.id))),
+  ]);
+  const queued = new Set(pendingIds);
+  const writes = [];
+  for (const [index, row] of rows.entries()) {
+    if (queued.has(row.id)) continue;
     const note = mapNoteRow(row);
-    const cached = await notes.get(row.id);
+    const cached = cachedRows[index];
     if (cached && Date.parse(cached.updatedAt) > Date.parse(note.updatedAt)) {
       result.set(row.id, cached);
       continue;
     }
-    await notes.put(note);
+    writes.push(notes.put(note));
     result.set(note.id, note);
   }
-  if (includePending) {
-    for (const id of await pending.getAllKeys()) {
-      const note = await notes.get(id);
-      if (note) result.set(id, note);
-    }
+  const pendingNotes = includePending ? pendingIds.map(id => notes.get(id)) : [];
+  const [local] = await Promise.all([Promise.all(pendingNotes), Promise.all(writes), tx.done]);
+  for (const note of local) {
+    if (note) result.set(note.id, note);
   }
-  await tx.done;
   return [...result.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 

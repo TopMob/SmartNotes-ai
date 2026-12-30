@@ -103,11 +103,11 @@ import { useVisualViewportKeyboard } from "../hooks/use-visual-viewport-keyboard
 import type { Note } from "@/entities/note";
 import { useNoteCollabPage } from "@/features/editor-collab/hooks/use-note-collab-page";
 import { useDurableNoteSave } from "@/features/editor-collab/hooks/use-durable-note-save";
-import { useNoteCollabSession } from "@/features/editor-collab/hooks/use-note-collab-session";
+import { NoteCollabSessionProvider, useNoteCollabSession } from "@/features/editor-collab/hooks/use-note-collab-session";
 import { useNoteTitleTags } from "@/features/editor-collab/hooks/use-note-title-tags";
 import { createLocalInlineMediaDescriptor } from "@/features/notes/lib/media-import";
 import { useNoteUiStore } from "@/features/notes/model/note-ui-store";
-import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
+import { EMPTY_NOTES, useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { useSettingsQuery } from "@/features/settings/hooks/use-settings-query";
 import { useUiStore } from "@/shared/store/ui-store";
 import { Button } from "@/shared/ui/button";
@@ -115,7 +115,7 @@ import { useAuthStore } from "@/features/auth/model/auth-store";
 import { useLockStore } from "@/features/lock-center/model/lock-store";
 import { LockPrompt } from "@/features/lock-center/ui/lock-prompt";
 
-import { plainTextToEditorContent, serializeEditorSnapshot, type SheetAnchor, type SheetName } from "./shared";
+import { plainTextToEditorContent, type SheetAnchor, type SheetName } from "./shared";
 import { EditorHeader } from "./EditorHeader";
 import { EditorToolbar } from "./EditorToolbar";
 
@@ -136,7 +136,16 @@ type EditorOverlayProps = {
   setToolbarVisible: (visible: boolean) => void;
 };
 
-export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setToolbarVisible }: EditorOverlayProps) {
+export function EditorSession({ children, ...props }: React.PropsWithChildren<EditorOverlayProps>) {
+  return (
+    <NoteCollabSessionProvider note={props.note}>
+      <EditorOverlay {...props} />
+      {children}
+    </NoteCollabSessionProvider>
+  );
+}
+
+function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setToolbarVisible }: EditorOverlayProps) {
   useVisualViewportKeyboard();
   const aiChatOpen = useUiStore((state) => state.aiChatOpen);
   const setAiChatOpen = useUiStore((state) => state.setAiChatOpen);
@@ -177,7 +186,6 @@ export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setT
 
   const { page: currentPage, pages, pageCount, addPage: _addPage, setPageContent } = useNoteCollabPage(currentNotePageIndex);
   const { title, userTags, setTitle, setUserTags } = useNoteTitleTags();
-  const snapshotRef = useRef(serializeEditorSnapshot(note));
   const editorDirty = useNoteUiStore((state) => state.editorDirty);
   const markEditorDirty = useNoteUiStore((state) => state.markEditorDirty);
   const aiStatus = useAiEngineStore((state) => state.status);
@@ -188,7 +196,7 @@ export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setT
   const [tagDraftVal, setTagDraftVal] = useState("");
   const [tagInputFocused, setTagInputFocused] = useState(false);
   const [tagsModalOpen, setTagsModalOpen] = useState(false);
-  const { data: allNotes = [] } = useNotesFlat();
+  const { data: allNotes = EMPTY_NOTES } = useNotesFlat();
 
   const allExistingTags = useMemo(() => {
     const tagsSet = new Set<string>();
@@ -306,11 +314,9 @@ export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setT
   }, [currentNotePageIndex, pageCount, setCurrentNotePageIndex]);
 
   useEffect(() => {
-    snapshotRef.current = serializeEditorSnapshot(note);
     markEditorDirty(false);
     setCurrentNotePageIndex(0);
     isHydratedRef.current = false;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [markEditorDirty, note.id, setCurrentNotePageIndex]);
 
 

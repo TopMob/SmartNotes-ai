@@ -12,7 +12,7 @@ import { startSyncConsumer } from "@/services/sync/sync-consumer";
 import { startRealtimeSubscriptions, stopRealtimeSubscriptions } from "@/services/realtime/realtime-subscriptions";
 import { subscribe } from "@/services/event-bus";
 import { submitFeedback } from "@/features/feedback/api/feedback-api";
-import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
+import { EMPTY_NOTES, useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { startBackgroundAiScheduler, scheduleAiAnalysis, listPendingAiAnalysis } from "@/services/ai/ai-queue";
 
 export function DataBootstrap({ children }: Readonly<{ children: ReactNode }>) {
@@ -24,7 +24,7 @@ export function DataBootstrap({ children }: Readonly<{ children: ReactNode }>) {
   const hasRemoteUser = authUser !== null && authUser.id !== "local-user" && !isGuestUser(authUser);
   const canUseRemoteSync = authStatus === "authenticated" && !authDegraded && hasRemoteUser;
 
-  const { data: notes = [] } = useNotesFlat();
+  const { data: notes = EMPTY_NOTES } = useNotesFlat();
 
   useEffect(() => {
     if (authStatus !== "anonymous") {

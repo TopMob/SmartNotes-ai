@@ -379,16 +379,6 @@ export function plainTextToEditorContent(value: string) {
     .join("");
 }
 
-export function serializeEditorSnapshot(note: Note) {
-  return JSON.stringify({
-    title: note.title,
-    folderId: note.folderId,
-    userTags: note.userTags,
-    content: note.content,
-    pages: note.pages.map((page) => ({ id: page.id, title: page.title, content: page.content, drawingRevision: page.drawingRevision })),
-  });
-}
-
 export async function exportNoteAsPng(note: Note) {
   if (note.lock?.hidden) {
     window.alert("Защищенные заметки нельзя экспортировать до разблокировки.");

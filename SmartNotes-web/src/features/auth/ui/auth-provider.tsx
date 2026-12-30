@@ -1,6 +1,8 @@
 "use client";
 import { importGuestNotes } from "@/features/notes/api/local-notes-repository";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { notesQueryOptions } from "@/features/notes/hooks/use-notes-query";
 import { usePathname } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import type { ReactNode } from "react";
@@ -31,7 +33,7 @@ function createLocalModeUser() {
   };
 }
 
-function activateGuestSession(runtimeConfig: Awaited<ReturnType<typeof fetchAuthRuntimeConfig>>) {
+function activateGuestSession() {
   const session = readGuestSession();
 
   if (!session) {
@@ -44,8 +46,7 @@ function activateGuestSession(runtimeConfig: Awaited<ReturnType<typeof fetchAuth
     degraded: true,
     error: "Гостевой режим: данные будут удалены через 10 минут.",
   });
-  useAuthStore.getState().setRuntimeConfig(runtimeConfig);
-  return true;
+  return session.user.id;
 }
 
 async function syncSession(session: Session | null) {
@@ -109,6 +110,7 @@ async function syncSession(session: Session | null) {
 }
 
 export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
+  const queryClient = useQueryClient();
   const isLoginPage = usePathname() === "/login";
   const [ready, setReady] = useState(false);
   const offline = useAuthStore((state) => state.offline);
@@ -145,7 +147,9 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
           meta.content = runtimeConfig.googleClientId;
         }
 
-        if (!isLoginPage && activateGuestSession(runtimeConfig)) {
+        const guestId = !isLoginPage && activateGuestSession();
+        if (guestId) {
+          void queryClient.prefetchInfiniteQuery(notesQueryOptions(guestId));
           setReady(true);
           return;
         }
@@ -233,7 +237,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       }
       cleanup?.();
     };
-  }, [isLoginPage]);
+  }, [isLoginPage, queryClient]);
 
   if (!ready) {
     return <BootSplash />;
