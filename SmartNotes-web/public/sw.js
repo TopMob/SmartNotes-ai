@@ -1,4 +1,4 @@
-const CACHE_NAME = "smartnotes-v1";
+const CACHE_NAME = "smartnotes-v2";
 const ASSETS_TO_CACHE = [
   "/manifest.webmanifest",
   "/icon.svg",
@@ -18,7 +18,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME) {
+          if (cacheName.startsWith("smartnotes-") && cacheName !== CACHE_NAME) {
             return caches.delete(cacheName);
           }
         })
@@ -33,6 +33,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (
     url.origin !== self.location.origin ||
+    url.pathname.startsWith("/-/supabase/") ||
+    event.request.headers.has("authorization") ||
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/_next/") ||
     event.request.mode === "navigate" ||

@@ -191,7 +191,12 @@ export function applyNoteToYDoc(doc: Y.Doc, note: Pick<Note, "id" | "title" | "f
 
 export function createYDocFromNote(note: Pick<Note, "id" | "title" | "folderId" | "userTags" | "content" | "pages">) {
   const doc = new Y.Doc();
-  return applyNoteToYDoc(doc, note);
+  // Identical revisions need the same Yjs parent IDs before peers exchange incremental edits.
+  const peer = doc.clientID;
+  doc.clientID = 1;
+  applyNoteToYDoc(doc, note);
+  doc.clientID = peer;
+  return doc;
 }
 
 export function createEmptyYNoteDoc() {

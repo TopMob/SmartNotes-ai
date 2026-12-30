@@ -1,192 +1,129 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
-
-import { buildDurableNotePatchFromYDoc } from "@/features/editor-collab/model/yjs-note-doc";
-import type { Note } from "@/entities/note";
-import { useUpdateNoteMutation, useCreateNoteMutation } from "@/features/notes/hooks/use-note-mutations";
-import { normalizeNotePatch } from "@/features/notes/lib/note-utils";
-import { setCollabDiagnostic } from "@/services/diagnostics/runtime-diagnostics";
-import { useNoteUiStore } from "@/features/notes/model/note-ui-store";
-
-import { NOTE_COLLAB_SAVE_DEBOUNCE_MS } from "../lib/note-collab-constants";
+import { useEffect, useRef, useCallback, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { buildDurableNotePatchFromYDoc } from "../model/yjs-note-doc";
 import { useNoteCollabSession } from "./use-note-collab-session";
-
-function serializeContentSnapshot(patch: Partial<Note>) {
-  return JSON.stringify({
-    title: patch.title,
-    userTags: patch.userTags,
-    content: patch.content,
-  });
-}
+import { getLocalUserScope } from "@/features/auth/lib/local-user-scope";
+import { commit, recoveryPrefix, type Edit } from "@/features/notes/api/local-notes-repository";
+import { useNoteUiStore } from "@/features/notes/model/note-ui-store";
+import { queryKeys } from "@/shared/lib/react-query/query-keys";
+import { publish } from "@/services/event-bus";
 
 export function useDurableNoteSave() {
-  const { doc, noteId, hydratedFromQuery, querySnapshotSerialized, status, setDurableState } = useNoteCollabSession();
-  const updateMutation = useUpdateNoteMutation();
-  const createMutation = useCreateNoteMutation();
-  const draftNote = useNoteUiStore((state) => state.draftNote);
-  const setDraftNote = useNoteUiStore((state) => state.setDraftNote);
+  const { doc, noteId, initial, status, setDurableState } = useNoteCollabSession();
+  const client = useQueryClient();
+  const [writer] = useState(() => crypto.randomUUID());
+  const [scope] = useState(getLocalUserScope);
+  const draft = useRef(useNoteUiStore.getState().draftNote?.id === noteId);
+  const dirty = useRef(false);
+  const active = useRef<Promise<boolean> | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const key = recoveryPrefix(scope) + noteId + ":" + writer;
+  const last = useRef<typeof initial | null>(null);
+  const typing = useRef(false);
 
-  const mutateRef = useRef(updateMutation.mutateAsync);
-  const createMutateRef = useRef(createMutation.mutateAsync);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSavedRef = useRef<string | null>(null);
-  const disposedRef = useRef(false);
-  const hydratedRef = useRef(hydratedFromQuery);
-  const statusRef = useRef(status);
-  const noteIdRef = useRef(noteId);
-  const setDurableStateRef = useRef(setDurableState);
-  const draftNoteRef = useRef(draftNote);
-  const setDraftNoteRef = useRef(setDraftNote);
+  const snapshot = useCallback((): Edit | null => {
+    const patch = buildDurableNotePatchFromYDoc(doc);
+    if (draft.current && patch.title === "Untitled note" &&
+        !patch.content.replace(/<p>(<br>)?<\/p>/g, "").trim() &&
+        !patch.pages.some(page => page.drawingDataUrl) && patch.pages.length <= 1 && !patch.userTags.length) return null;
+    return { writer, note: initial, draft: draft.current, patch: { ...patch, updatedAt: new Date().toISOString() } };
+  }, [doc, initial, writer]);
 
-  mutateRef.current = updateMutation.mutateAsync;
-  createMutateRef.current = createMutation.mutateAsync;
-  hydratedRef.current = hydratedFromQuery;
-  statusRef.current = status;
-  noteIdRef.current = noteId;
-  setDurableStateRef.current = setDurableState;
-  draftNoteRef.current = draftNote;
-  setDraftNoteRef.current = setDraftNote;
+  const flush = useCallback((): Promise<boolean> => {
+    if (active.current) return active.current;
+    if (!dirty.current) return Promise.resolve(true);
 
-  useEffect(() => {
-    disposedRef.current = false;
-    return () => { disposedRef.current = true; };
-  }, []);
-
-  useEffect(() => {
-    if (!hydratedFromQuery || status !== "ready") return;
-
-    const baseSnapshot = serializeContentSnapshot(
-      normalizeNotePatch(buildDurableNotePatchFromYDoc(doc), { scheduleAnalysis: false })
-    );
-    const serverSnapshot = serializeContentSnapshot(
-      JSON.parse(querySnapshotSerialized) as Partial<Note>
-    );
-    lastSavedRef.current = serverSnapshot;
-
-    const hasUnsavedChanges = baseSnapshot !== serverSnapshot;
-    setDurableState({ isSaving: false, lastSavedAt: null, error: null, hasUnsavedChanges });
-    setCollabDiagnostic(noteId, {
-      status, hydratedFromQuery,
-      transport: "connected", persistence: "synced",
-      durable: hasUnsavedChanges ? "idle" : "saved",
-      message: hasUnsavedChanges ? "Local state diverged from server." : "Synchronized.",
-    });
-  }, [doc, hydratedFromQuery, querySnapshotSerialized, setDurableState, status, noteId]);
-
-  const flush = useCallback(async () => {
-    const curHydrated = hydratedRef.current;
-    const curStatus = statusRef.current;
-    const curNoteId = noteIdRef.current;
-    const curDraftNote = draftNoteRef.current;
-
-    if (!curHydrated || curStatus !== "ready") return;
-    if (lastSavedRef.current === null) return;
-
-    const nextPatch = normalizeNotePatch(buildDurableNotePatchFromYDoc(doc), { scheduleAnalysis: false });
-    const serialized = serializeContentSnapshot(nextPatch);
-    const hasChanges = serialized !== lastSavedRef.current;
-
-    if (!hasChanges) {
-      setDurableStateRef.current((s) => ({ ...s, isSaving: false, hasUnsavedChanges: false }));
-      return;
-    }
-
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-
-    setDurableStateRef.current((s) => ({ ...s, isSaving: true, error: null }));
-    setCollabDiagnostic(curNoteId, { status: curStatus, hydratedFromQuery: curHydrated, transport: "connected", persistence: "synced", durable: "saving", message: "Saving…" });
-
-    if (curDraftNote && curDraftNote.id === curNoteId) {
-      const cleanContent = (nextPatch.content ?? "")
-        .replace(/<p><\/p>/g, "")
-        .replace(/<p><br><\/p>/g, "")
-        .trim();
-      const titleText = (nextPatch.title ?? "").trim();
-      const isTitleNonEmpty = titleText.length > 0 && titleText !== "Untitled note";
-      const hasContent = isTitleNonEmpty || cleanContent.length > 0;
-
-      if (!hasContent) {
-        setDurableStateRef.current((s) => ({ ...s, isSaving: false }));
-        return;
-      }
-
+    async function save() {
       try {
-        await createMutateRef.current({
-          draft: {
-            title: nextPatch.title ?? "",
-            content: nextPatch.content ?? "",
-            folderId: curDraftNote.folderId,
-            userTags: nextPatch.userTags ?? [],
-          },
-          optimisticNote: {
-            ...curDraftNote,
-            title: nextPatch.title ?? curDraftNote.title,
-            content: nextPatch.content ?? curDraftNote.content,
-            pages: nextPatch.pages ?? curDraftNote.pages,
-            userTags: nextPatch.userTags ?? curDraftNote.userTags,
+        while (dirty.current) {
+          const edit = snapshot();
+          dirty.current = false;
+          if (!edit) break;
+          const saved = await commit(scope, noteId, edit.patch, edit.draft ? initial : undefined, undefined, initial, edit.writer);
+          last.current = saved;
+          if (edit.draft || !typing.current) client.setQueryData(queryKeys.noteDetail(scope, noteId), saved);
+          if (edit.draft) {
+            draft.current = false;
+            const ui = useNoteUiStore.getState();
+            if (ui.draftNote?.id === noteId) ui.setDraftNote(null);
           }
-        });
-        if (disposedRef.current) return;
-        lastSavedRef.current = serialized;
-        setDraftNoteRef.current(null); // Clear the draft flag, it is now in the DB
-        setDurableStateRef.current({ isSaving: false, lastSavedAt: Date.now(), error: null, hasUnsavedChanges: false });
-        setCollabDiagnostic(curNoteId, { status: curStatus, hydratedFromQuery: curHydrated, transport: "connected", persistence: "synced", durable: "saved", message: "Saved." });
-      } catch (err: unknown) {
-        if (disposedRef.current) return;
-        setDurableStateRef.current((s) => ({ ...s, isSaving: false, error: err instanceof Error ? err : new Error("Save failed.") }));
-        setCollabDiagnostic(curNoteId, { status: curStatus, hydratedFromQuery: curHydrated, transport: "connected", persistence: "synced", durable: "error", message: err instanceof Error ? err.message : "Save failed." });
-      }
-    } else {
-      try {
-        await mutateRef.current({ noteId: curNoteId, patch: nextPatch });
-        if (disposedRef.current) return;
-        lastSavedRef.current = serialized;
-        setDurableStateRef.current({ isSaving: false, lastSavedAt: Date.now(), error: null, hasUnsavedChanges: false });
-        setCollabDiagnostic(curNoteId, { status: curStatus, hydratedFromQuery: curHydrated, transport: "connected", persistence: "synced", durable: "saved", message: "Saved." });
-      } catch (err: unknown) {
-        if (disposedRef.current) return;
-        setDurableStateRef.current((s) => ({ ...s, isSaving: false, error: err instanceof Error ? err : new Error("Save failed.") }));
-        setCollabDiagnostic(curNoteId, { status: curStatus, hydratedFromQuery: curHydrated, transport: "connected", persistence: "synced", durable: "error", message: err instanceof Error ? err.message : "Save failed." });
+        }
+        localStorage.removeItem(key);
+        if (!typing.current) setDurableState({ isSaving: false, lastSavedAt: Date.now(), error: null, hasUnsavedChanges: false });
+        return true;
+      } catch (cause) {
+        dirty.current = true;
+        const error = cause instanceof Error ? cause : new Error("Cannot save note");
+        setDurableState(s => ({ ...s, isSaving: false, hasUnsavedChanges: true, error }));
+        publish("toast", { tone: "error", message: "Не удалось сохранить заметку. Проверьте свободное место." });
+        return false;
       }
     }
-  }, [doc]);
+
+    active.current = save().finally(() => { active.current = null; });
+    return active.current;
+  }, [client, initial, key, noteId, scope, setDurableState, snapshot]);
 
   useEffect(() => {
-    if (!hydratedFromQuery || status !== "ready") return;
-
-    const scheduleSave = () => {
-      const curHydrated = hydratedRef.current;
-      const curStatus = statusRef.current;
-
-      if (!curHydrated || curStatus !== "ready") return;
-
-      // Fast path: just mark dirty and schedule debounce,
-      // building the heavy snapshot happens only at commit time in flush()
-      setDurableStateRef.current((s) => ({ ...s, error: null, hasUnsavedChanges: true }));
-
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-
-      timeoutRef.current = setTimeout(() => {
-        void flush();
-      }, NOTE_COLLAB_SAVE_DEBOUNCE_MS);
-    };
-
-    doc.on("update", scheduleSave);
-
-    return () => {
-      doc.off("update", scheduleSave);
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-        void flush();
+    if (status !== "ready") return;
+    let refresh: number | undefined;
+    function invalidate() {
+      typing.current = false;
+      const saved = last.current;
+      if (saved && scope === getLocalUserScope()) {
+        const key = queryKeys.noteDetail(scope, noteId);
+        client.setQueryData<typeof initial>(key, cached =>
+          cached && Date.parse(cached.updatedAt) > Date.parse(saved.updatedAt) ? cached : saved);
+        last.current = null;
       }
+      if (!dirty.current && !active.current) {
+        setDurableState({ isSaving: false, lastSavedAt: Date.now(), error: null, hasUnsavedChanges: false });
+      }
+      void client.invalidateQueries({ queryKey: queryKeys.notes(scope) });
+    }
+    function changed(_update: Uint8Array, origin: unknown) {
+      if (typeof origin !== "string" || !origin.startsWith("note-doc:") || origin === "note-doc:hydrate") return;
+      dirty.current = true;
+      if (!typing.current) {
+        typing.current = true;
+        setDurableState(s => ({ ...s, hasUnsavedChanges: true, error: null }));
+      }
+      if (!timer.current) {
+        timer.current = window.setTimeout(() => {
+          timer.current = undefined;
+          void flush();
+        }, 50);
+      }
+      window.clearTimeout(refresh);
+      refresh = window.setTimeout(invalidate, 600);
+    }
+    function backup() {
+      if (!dirty.current && !active.current) return;
+      const edit = snapshot();
+      if (edit) {
+        try { localStorage.setItem(key, JSON.stringify(edit)); }
+        catch { publish("syncFailed", { message: "Cannot write recovery snapshot" }); }
+      }
+      void flush();
+    }
+    function visibility() {
+      if (document.hidden) backup();
+    }
+    doc.on("update", changed);
+    window.addEventListener("pagehide", backup);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      doc.off("update", changed);
+      window.removeEventListener("pagehide", backup);
+      document.removeEventListener("visibilitychange", visibility);
+      window.clearTimeout(timer.current);
+      window.clearTimeout(refresh);
+      backup();
+      void flush().then(invalidate);
     };
-  }, [doc, hydratedFromQuery, status, flush]);
+  }, [client, doc, flush, key, noteId, scope, setDurableState, snapshot, status]);
 
   return { flush };
 }
-

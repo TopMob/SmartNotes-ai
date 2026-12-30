@@ -4,7 +4,7 @@ import { stripHtml } from "@/shared/utils/string";
 
 export type NoteRow = Database["public"]["Tables"]["notes"]["Row"] & {
   note_pages?: Database["public"]["Tables"]["note_pages"]["Row"][];
-  note_access?: (Database["public"]["Tables"]["note_access"]["Row"] & {
+  note_access?: (Pick<Database["public"]["Tables"]["note_access"]["Row"], "role" | "user_id"> & {
     profiles?: Database["public"]["Tables"]["profiles"]["Row"] | null;
   })[];
 };
@@ -25,13 +25,14 @@ function asLock(row: NoteRow): NoteLock | null {
 }
 
 export function mapNoteRow(row: NoteRow): Note {
+  const metadata = row.metadata as Note["metadata"];
   return {
     id: row.id,
     ownerId: row.owner_id,
     folderId: row.folder_id,
     title: row.title,
     content: row.content,
-    pages: (row.note_pages || [])
+    pages: Array.isArray(metadata?.stagedPages) ? metadata.stagedPages : (row.note_pages || [])
       .sort((a, b) => a.page_index - b.page_index)
       .map((p) => ({
         id: p.client_page_id || p.id,
@@ -42,7 +43,7 @@ export function mapNoteRow(row: NoteRow): Note {
       })),
     userTags: row.user_tags,
     hiddenTags: row.hidden_tags,
-    media: [],
+    media: Array.isArray(metadata?.smartnotesMedia) ? metadata.smartnotesMedia : [],
     pinned: row.pinned,
     favorite: row.favorite,
     isArchived: row.is_archived,

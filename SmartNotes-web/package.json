@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/admin-and-analysis.test.mjs"
+    "test": "node --import tsx --test tests/*.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
@@ -28,13 +28,13 @@
     "@tiptap/starter-kit": "3.35.3",
     "clsx": "2.1.1",
     "framer-motion": "15.0.4",
+    "idb": "8.0.4",
     "lucide-react": "1.97.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
     "tailwind-merge": "3.7.3",
-    "y-indexeddb": "9.0.12",
     "yjs": "13.6.33",
     "zod": "4.6.7",
     "zustand": "5.1.1"
@@ -47,6 +47,7 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "eslint-plugin-unused-imports": "4.4.1",
+    "fake-indexeddb": "6.2.9",
     "tailwindcss": "4.3.5",
     "tsx": "4.23.18",
     "typescript": "6.0.3"

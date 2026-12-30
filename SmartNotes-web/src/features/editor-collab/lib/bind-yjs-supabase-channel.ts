@@ -4,7 +4,7 @@ import * as Y from "yjs";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { NOTE_COLLAB_PRESENCE_EVENT, NOTE_COLLAB_UPDATE_EVENT } from "./note-collab-constants";
+import { NOTE_COLLAB_ROOT_KEY, NOTE_COLLAB_PRESENCE_EVENT, NOTE_COLLAB_UPDATE_EVENT } from "./note-collab-constants";
 import { decodeYjsUpdate, encodeYjsUpdate } from "./yjs-update-encoding";
 
 const DocumentSchema = z.object({
@@ -16,11 +16,12 @@ const DocumentSchema = z.object({
 
 type Options = {
   noteId: string;
+  revision: string;
   channel: RealtimeChannel;
   doc: Y.Doc;
 };
 
-export function bindYjsSupabaseChannel({ noteId, channel, doc }: Options) {
+export function bindYjsSupabaseChannel({ noteId, revision, channel, doc }: Options) {
   let disposed = false;
   let subscribed = false;
   const pending: Uint8Array[] = [];
@@ -32,7 +33,7 @@ export function bindYjsSupabaseChannel({ noteId, channel, doc }: Options) {
     void channel.send({
       type: "broadcast",
       event: NOTE_COLLAB_UPDATE_EVENT,
-      payload: { noteId, update: encodeYjsUpdate(merged) },
+      payload: { noteId, revision, update: encodeYjsUpdate(merged) },
     });
   }
 
@@ -42,12 +43,12 @@ export function bindYjsSupabaseChannel({ noteId, channel, doc }: Options) {
     void channel.send({
       type: "broadcast",
       event: NOTE_COLLAB_UPDATE_EVENT,
-      payload: { noteId, update: encodeYjsUpdate(update) },
+      payload: { noteId, revision, update: encodeYjsUpdate(update) },
     });
   };
 
-  const handleBroadcast = ({ payload }: { payload: { noteId?: string; update?: string } }) => {
-    if (disposed || payload.noteId !== noteId || !payload.update) return;
+  const handleBroadcast = ({ payload }: { payload: { revision?: string; noteId?: string; update?: string } }) => {
+    if (disposed || payload.noteId !== noteId || payload.revision !== revision || !payload.update) return;
 
     try {
       const incomingUpdate = decodeYjsUpdate(payload.update);
@@ -57,7 +58,7 @@ export function bindYjsSupabaseChannel({ noteId, channel, doc }: Options) {
       Y.applyUpdate(sandboxDoc, serverState);
       Y.applyUpdate(sandboxDoc, incomingUpdate);
 
-      const jsonState = sandboxDoc.getMap('smartnotes:collab:root').toJSON();
+      const jsonState = sandboxDoc.getMap(NOTE_COLLAB_ROOT_KEY).toJSON();
       DocumentSchema.parse(jsonState);
 
       Y.applyUpdate(doc, incomingUpdate, channel);

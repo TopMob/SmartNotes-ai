@@ -14,6 +14,7 @@ export function useNotesQuery() {
   const userId = useAuthStore((state) => state.user?.id ?? "local-user");
 
   return useInfiniteQuery({
+    networkMode: "always",
     queryKey: queryKeys.notes(userId),
     queryFn: ({ pageParam }) => notesRepository.list(pageParam),
     initialPageParam: { limit: DEFAULT_PAGE_SIZE } as PaginationCursor,
@@ -39,6 +40,7 @@ export function useNoteDetails(noteId: string | null) {
   const userId = useAuthStore((state) => state.user?.id ?? "local-user");
 
   return useQuery({
+    networkMode: "always",
     queryKey: noteId ? queryKeys.noteDetail(userId, noteId) : ["note-detail", userId, "idle"],
     queryFn: () => (noteId ? notesRepository.getById(noteId) : Promise.resolve(null)),
     enabled: authStatus !== "loading" && Boolean(noteId),

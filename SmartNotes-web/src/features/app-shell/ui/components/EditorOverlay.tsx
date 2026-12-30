@@ -105,13 +105,11 @@ import { useNoteCollabPage } from "@/features/editor-collab/hooks/use-note-colla
 import { useDurableNoteSave } from "@/features/editor-collab/hooks/use-durable-note-save";
 import { useNoteCollabSession } from "@/features/editor-collab/hooks/use-note-collab-session";
 import { useNoteTitleTags } from "@/features/editor-collab/hooks/use-note-title-tags";
-import { useNoteActions } from "@/features/notes/hooks/use-note-mutations";
-import { uploadMediaFile } from "@/features/notes/lib/media-import";
+import { createLocalInlineMediaDescriptor } from "@/features/notes/lib/media-import";
 import { useNoteUiStore } from "@/features/notes/model/note-ui-store";
 import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { useSettingsQuery } from "@/features/settings/hooks/use-settings-query";
 import { useUiStore } from "@/shared/store/ui-store";
-import { setMediaDiagnostic } from "@/services/diagnostics/runtime-diagnostics";
 import { Button } from "@/shared/ui/button";
 import { useAuthStore } from "@/features/auth/model/auth-store";
 import { useLockStore } from "@/features/lock-center/model/lock-store";
@@ -140,7 +138,6 @@ type EditorOverlayProps = {
 
 export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setToolbarVisible }: EditorOverlayProps) {
   useVisualViewportKeyboard();
-  const { attachMedia } = useNoteActions();
   const aiChatOpen = useUiStore((state) => state.aiChatOpen);
   const setAiChatOpen = useUiStore((state) => state.setAiChatOpen);
 
@@ -263,6 +260,7 @@ export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setT
   const editor = useEditor({
     extensions: EDITOR_EXTENSIONS,
     content: plainTextToEditorContent(currentPage.content),
+    parseOptions: { preserveWhitespace: "full" },
     immediatelyRender: false,
     editable: role !== "viewer",
     onUpdate: ({ editor: tiptapEditor }) => {
@@ -326,10 +324,10 @@ export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setT
     if (!isHydratedRef.current || currentPage.id !== lastPageIdRef.current) {
       isHydratedRef.current = true;
       lastPageIdRef.current = currentPage.id;
-      editor.commands.setContent(remoteContent, { emitUpdate: false });
+      editor.commands.setContent(remoteContent, { emitUpdate: false, parseOptions: { preserveWhitespace: "full" } });
     } else if (editorContent !== remoteContent) {
       const { from, to } = editor.state.selection;
-      editor.commands.setContent(remoteContent, { emitUpdate: false });
+      editor.commands.setContent(remoteContent, { emitUpdate: false, parseOptions: { preserveWhitespace: "full" } });
       const maxPos = editor.state.doc.content.size;
       editor.commands.setTextSelection({
         from: Math.min(from, maxPos),
@@ -343,8 +341,7 @@ export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setT
   }, [durableState.hasUnsavedChanges, markEditorDirty]);
 
   const handleClose = useCallback(async () => {
-    await flush();
-    onClose();
+    if (await flush()) onClose();
   }, [flush, onClose]);
 
   useEffect(() => {
@@ -378,67 +375,13 @@ export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setT
         return;
       }
 
-      // Create a temporary object URL for instant local preview
-      const localUrl = URL.createObjectURL(file);
-
-      // Insert image immediately
-      if (editor) {
-        editor.chain().focus().setImage({ src: localUrl }).run();
-      }
-
-      const googleAuthUser = user as unknown as {
-        app_metadata?: { provider?: string };
-        identities?: Array<{ provider: string }>;
-      } | null;
-      const isGoogleUser = googleAuthUser?.app_metadata?.provider === "google" || googleAuthUser?.identities?.some((i) => i.provider === "google") || false;
-
       try {
-        const media = await uploadMediaFile(file, note.id, isGoogleUser);
-        attachMedia(note.id, media);
-
-        // Replace optimistic preview with actual uploaded URL
-        if (media.url && editor) {
-          let replaced = false;
-          editor.state.doc.descendants((node, pos) => {
-            if (node.type.name === "image" && node.attrs.src === localUrl) {
-              editor.view.dispatch(
-                editor.state.tr.setNodeMarkup(pos, undefined, {
-                  ...node.attrs,
-                  src: media.url,
-                })
-              );
-              replaced = true;
-              return false; // stop iteration
-            }
-          });
-
-          if (!replaced) {
-            editor.chain().focus().setImage({ src: media.url }).run();
-          }
+        const media = await createLocalInlineMediaDescriptor(file);
+        if (media.url && editor && !editor.isDestroyed) {
+          editor.chain().focus().setImage({ src: media.url }).run();
         }
-
-        setMediaDiagnostic({
-          provider: media.provider,
-          degraded: media.provider === "local-inline",
-          message: media.provider === "local-inline"
-            ? `Stored ${file.name} as local inline media because direct Drive upload is not configured in this client build.`
-            : `Uploaded ${file.name} successfully to Google Drive via proxy.`,
-        });
       } catch (error) {
-        // Remove optimistic image preview on failure
-        if (editor) {
-          editor.state.doc.descendants((node, pos) => {
-            if (node.type.name === "image" && node.attrs.src === localUrl) {
-              editor.view.dispatch(
-                editor.state.tr.delete(pos, pos + node.nodeSize)
-              );
-              return false; // stop iteration
-            }
-          });
-        }
         window.alert(error instanceof Error ? error.message : "Не удалось добавить изображение.");
-      } finally {
-        URL.revokeObjectURL(localUrl);
       }
     };
 
@@ -615,7 +558,7 @@ export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setT
                   durableState.error ? (lang === "ru" ? "Ошибка сохранения" : "Sync Error") :
                   durableState.isSaving ? (lang === "ru" ? "Сохранение..." : "Saving...") :
                   editorDirty ? (lang === "ru" ? "Несохранено" : "Unsaved") :
-                  (lang === "ru" ? "Синхронизировано" : "Synced")
+                  (lang === "ru" ? "Сохранено на устройстве" : "Saved on device")
                 }
                 className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${
                   durableState.error ? "border-rose-500/20 bg-rose-500/10 text-rose-400" :

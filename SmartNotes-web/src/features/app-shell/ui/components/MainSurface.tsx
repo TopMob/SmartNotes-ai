@@ -17,7 +17,7 @@ import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { listPendingAiAnalysis, clearAiAnalysisQueue } from "@/services/ai/ai-queue";
 import { listCollabDiagnostics, getMediaDiagnostic } from "@/services/diagnostics/runtime-diagnostics";
-import { listSyncQueue } from "@/services/sync/sync-queue";
+import { useSyncQueue } from "@/services/sync/sync-queue";
 import { getUiCopy } from "@/shared/lib/i18n";
 import type { AppView } from "@/shared/store/ui-store";
 
@@ -486,7 +486,7 @@ function AdminToolsView({ notes }: { notes: Note[] }) {
   const failed = notes.filter((note) => note.aiStatus === "error").length;
   const analyzing = notes.filter((note) => note.aiStatus === "analyzing").length;
   const queued = listPendingAiAnalysis().length;
-  const syncBacklog = listSyncQueue().length;
+  const syncBacklog = useSyncQueue().length;
   const collabSessions = listCollabDiagnostics().length;
   const mediaDiagnostic = getMediaDiagnostic();
   const collabDiagnostics = listCollabDiagnostics();

@@ -13,7 +13,7 @@ export async function createLocalInlineMediaDescriptor(file: File): Promise<Medi
   return provider.upload(file);
 }
 
-export async function uploadMediaFile(file: File, noteId: string, isGoogleUser?: boolean): Promise<MediaDescriptor> {
+export async function uploadMediaFile(file: File, noteId: string, isGoogleUser?: boolean, remoteGuard?: () => void): Promise<MediaDescriptor> {
   const isGdriveDisabled = typeof window !== "undefined" && window.localStorage.getItem("smartnotes:disable-google-drive") === "true";
 
   const providers: StorageProvider[] = [];
@@ -21,7 +21,7 @@ export async function uploadMediaFile(file: File, noteId: string, isGoogleUser?:
     providers.push(new GoogleDriveStorageProvider());
   }
   providers.push(new SupabaseStorageProvider());
-  providers.push(new IndexedDbStorageProvider());
+  if (!remoteGuard) providers.push(new IndexedDbStorageProvider());
 
   const compressionSetting = typeof window !== "undefined" ? window.localStorage.getItem("smartnotes:media-compression") || "medium" : "medium";
 
@@ -39,6 +39,7 @@ export async function uploadMediaFile(file: File, noteId: string, isGoogleUser?:
           uploadFile = file;
         }
       }
+      remoteGuard?.();
       const descriptor = await provider.upload(uploadFile, noteId);
       
       setMediaDiagnostic({

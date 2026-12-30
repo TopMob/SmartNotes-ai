@@ -54,13 +54,13 @@ import { parseImportedNotesFile } from "@/features/notes/lib/note-import";
 import { useSettingsActions } from "@/features/settings/hooks/use-settings-mutations";
 import { useSettingsQuery } from "@/features/settings/hooks/use-settings-query";
 import { DEFAULT_EDITOR_SETTINGS, DEFAULT_USER_SETTINGS } from "@/features/settings/lib/settings-defaults";
-import { publish, subscribe } from "@/services/event-bus";
+import { publish } from "@/services/event-bus";
 import { downloadTextFile, safeFileName } from "@/features/app-shell/ui/components/shared";
 import { getUiCopy } from "@/shared/lib/i18n";
 import { useUiStore } from "@/shared/store/ui-store";
 import { useAdminAccess } from "@/features/auth/hooks/use-admin-access";
 import { createSupabaseBrowserClient } from "@/shared/api/supabase/client";
-import { listSyncQueue, clearSyncQueue, removeSyncItem, type SyncQueueItem } from "@/services/sync/sync-queue";
+import { useSyncQueue } from "@/services/sync/sync-queue";
 import { processSyncQueue } from "@/services/sync/sync-consumer";
 
 import { Panel } from "./components/Panel";
@@ -200,18 +200,7 @@ export default function SettingsClient({ initialDriveConnected }: SettingsClient
     }
   }
 
-  const [syncQueue, setSyncQueue] = useState<SyncQueueItem[]>([]);
-  useEffect(() => {
-    setSyncQueue(listSyncQueue());
-    const unsubQueued = subscribe("syncQueued", () => setSyncQueue(listSyncQueue()));
-    const unsubCompleted = subscribe("syncCompleted", () => setSyncQueue(listSyncQueue()));
-    const unsubFailed = subscribe("syncFailed", () => setSyncQueue(listSyncQueue()));
-    return () => {
-      unsubQueued();
-      unsubCompleted();
-      unsubFailed();
-    };
-  }, []);
+  const syncQueue = useSyncQueue();
 
   // --- DRAFT STATE LOGIC ---
 
@@ -1326,19 +1315,6 @@ export default function SettingsClient({ initialDriveConnected }: SettingsClient
                         <RefreshCw className="h-3.5 w-3.5" />
                         {lang === "ru" ? "Синхронизировать сейчас" : "Sync Now"}
                       </button>
-                      {syncQueue.length > 0 && (
-                        <button
-                          onClick={() => {
-                            clearSyncQueue();
-                            setSyncQueue([]);
-                          }}
-                          className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 transition text-xs font-bold px-4 py-2"
-                          type="button"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          {lang === "ru" ? "Очистить очередь" : "Clear Queue"}
-                        </button>
-                      )}
                     </div>
 
                     <div className="pt-2">
@@ -1370,17 +1346,6 @@ export default function SettingsClient({ initialDriveConnected }: SettingsClient
                                   ID: {item.id} • {new Date(item.createdAt).toLocaleString(lang === "ru" ? "ru-RU" : "en-US")}
                                 </div>
                               </div>
-                              <button
-                                onClick={() => {
-                                  removeSyncItem(item.id);
-                                  setSyncQueue(listSyncQueue());
-                                }}
-                                className="p-2 text-foreground/42 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition shrink-0"
-                                type="button"
-                                title={lang === "ru" ? "Удалить" : "Delete"}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
                             </div>
                           ))}
                         </div>

@@ -1,231 +1,137 @@
+import type { Note } from "@/entities/note";
+import { useAuthStore } from "@/features/auth/model/auth-store";
+import { noteDB, remoteScope, type Job } from "@/features/notes/api/local-notes-repository";
 import { createSupabaseBrowserClient } from "@/shared/api/supabase/client";
-import { clearSyncQueue, listSyncQueue, type SyncQueueItem } from "./sync-queue";
-import { publish } from "../event-bus";
+import { publish, subscribe } from "../event-bus";
+import { Conflict, sendNote } from "./remote-note";
 
-const MAX_RETRIES = 3;
-const BASE_DELAY_MS = 1_000;
-
-type SyncResult = "success" | "failure";
-
-async function processItem(item: SyncQueueItem, attempt = 1): Promise<SyncResult> {
-  const supabase = createSupabaseBrowserClient();
-
-  if (!supabase) {
-    return "failure";
-  }
-
-  try {
-    switch (item.entity) {
-      case "note":
-        await processNoteItem(supabase, item);
-        break;
-      case "folder":
-        await processFolderItem(supabase, item);
-        break;
-      case "settings":
-        await processSettingsItem(supabase, item);
-        break;
-    }
-
-    return "success";
-  } catch {
-    if (attempt >= MAX_RETRIES) {
-      publish("syncFailed", {
-        message: `Sync failed after ${MAX_RETRIES} attempts: ${item.entity}/${item.operation} for ${item.id}`,
-      });
-      return "failure";
-    }
-
-    const delay = BASE_DELAY_MS * Math.pow(2, attempt - 1);
-    await new Promise((resolve) => setTimeout(resolve, delay));
-    return processItem(item, attempt + 1);
-  }
+function activeScope() {
+  const { status, user, degraded } = useAuthStore.getState();
+  if (status === "authenticated" && user && !degraded && remoteScope(user.id)) return user.id;
 }
 
-async function processNoteItem(
-  supabase: NonNullable<ReturnType<typeof createSupabaseBrowserClient>>,
-  item: SyncQueueItem,
-) {
-
-
-
-  if (item.operation === "delete") {
-
-    const { error } = await supabase.from("notes").delete().eq("id", item.id);
-    if (error && error.code !== "PGRST116") throw error;
-  }
-
-
-}
-
-async function processFolderItem(
-  supabase: NonNullable<ReturnType<typeof createSupabaseBrowserClient>>,
-  item: SyncQueueItem,
-) {
-  if (item.operation === "delete") {
-    const { error } = await supabase.from("folders").delete().eq("id", item.id);
-    if (error && error.code !== "PGRST116") throw error;
-  }
-}
-
-async function processSettingsItem(
-  _supabase: NonNullable<ReturnType<typeof createSupabaseBrowserClient>>,
-  _item: SyncQueueItem,
-) {
-
-
-
-}
-
-let isProcessing = false;
-
-export async function syncLocalMedia() {
-  const { useAuthStore } = await import("@/features/auth/model/auth-store");
-  const { isGuestUser } = await import("@/features/auth/lib/guest-session");
-  const { status, user } = useAuthStore.getState();
-
-  const isLocal = status === "degraded" || !user || user.id === "local-user" || isGuestUser(user);
-  if (isLocal) return;
-
-  const { notesRepository } = await import("@/features/notes/api/notes-repository");
-  const notes = await notesRepository.listAll();
-
-  const { getLocalMedia, deleteLocalMedia } = await import("@/shared/utils/local-media-db");
-  const { SupabaseStorageProvider, GoogleDriveStorageProvider } = await import("@/features/notes/lib/storage-providers");
-
-  const isGdriveDisabled = typeof window !== "undefined" && window.localStorage.getItem("smartnotes:disable-google-drive") === "true";
-
-  let didSync = false;
-
-  for (const note of notes) {
-    if (!note.media || note.media.length === 0) continue;
-
-    const localMediaItems = note.media.filter((item) => item.provider === "local-inline");
-    if (localMediaItems.length === 0) continue;
-
-    const updatedMedia = [...note.media];
-    let noteContent = note.content;
-    const updatedPages = note.pages.map((p) => ({ ...p }));
-
-    for (const item of localMediaItems) {
-      try {
-        const blob = await getLocalMedia(item.fileId);
-        if (!blob) continue;
-
-        const file = new File([blob], item.name || "image.jpg", { type: item.mimeType });
-
-        const providers = [];
-        if (!isGdriveDisabled) {
-          providers.push(new GoogleDriveStorageProvider());
-        }
-        providers.push(new SupabaseStorageProvider());
-
-        let newDescriptor = null;
-        for (const provider of providers) {
-          try {
-            newDescriptor = await provider.upload(file, note.id);
-            break;
-          } catch (err) {
-            console.warn(err);
-          }
-        }
-
-        if (newDescriptor) {
-          const idx = updatedMedia.findIndex((m) => m.id === item.id);
-          if (idx !== -1) {
-            updatedMedia[idx] = newDescriptor;
-          }
-
-          const localUrl = `local-media:${item.fileId}`;
-          const cloudUrl = newDescriptor.url || "";
-
-          noteContent = noteContent.replaceAll(localUrl, cloudUrl);
-          for (const page of updatedPages) {
-            if (page.content.includes(localUrl)) {
-              page.content = page.content.replaceAll(localUrl, cloudUrl);
-            }
-          }
-
-          await deleteLocalMedia(item.fileId);
-          didSync = true;
-        }
-      } catch (e) {
-        console.error(e);
+export async function drain(scope: string, send: (job: Job, note?: Note) => Promise<Note | null>) {
+  const db = await noteDB(scope);
+  const ids = await db.getAllKeys("pending");
+  let failedCount = 0;
+  let processedCount = 0;
+  for (const id of ids) {
+    const read = db.transaction(["pending", "notes"]);
+    const job = await read.objectStore("pending").get(id);
+    if (!job) continue;
+    const note = await read.objectStore("notes").get(id);
+    let result: Note | null;
+    let conflict = false;
+    try {
+      result = await send(job, note);
+    } catch (error) {
+      if (!(error instanceof Conflict)) {
+        failedCount++;
+        continue;
       }
+      conflict = true;
+      result = error.remote;
     }
-
-    if (didSync) {
-      await notesRepository.patch(note.id, {
-        media: updatedMedia,
-        content: noteContent,
-        pages: updatedPages,
-      });
+    const tx = db.transaction(["pending", "notes"], "readwrite");
+    const queue = tx.objectStore("pending");
+    const notes = tx.objectStore("notes");
+    const latest = await queue.get(id);
+    if (!latest || latest.batch !== job.batch) continue;
+    if (conflict) {
+      const current = await notes.get(id);
+      if (current) {
+        const createdAt = new Date().toISOString();
+        const copy = {
+          ...current, id: crypto.randomUUID(), title: current.title + " (конфликт)",
+          pages: current.pages.map(page => ({ ...page, id: crypto.randomUUID() })),
+          ownerId: scope, access: [], folderId: null, trashedAt: null, createdAt, updatedAt: createdAt,
+        };
+        await notes.add(copy);
+        await queue.add({ id: copy.id, entity: "note", operation: "create", token: crypto.randomUUID(),
+          batch: crypto.randomUUID(), base: null, fields: [], createdAt });
+      }
+    } else if (latest.token !== job.token) {
+      if (result) await queue.put({ ...latest, base: result.updatedAt,
+        operation: latest.operation === "delete" ? "delete" : "patch", batch: crypto.randomUUID() });
+      await tx.done;
+      continue;
     }
+    if (result) await notes.put(result);
+    else await notes.delete(id);
+    await queue.delete(id);
+    await tx.done;
+    if (conflict) {
+      publish("toast", { tone: "warning", message: note
+        ? "Версии разошлись. Локальные изменения сохранены в отдельной копии."
+        : "Удаление отменено. Заметка изменилась на другом устройстве." });
+    }
+    processedCount++;
   }
-
-  if (didSync) {
-    publish("syncCompleted", { processedCount: 1, failedCount: 0 });
-  }
+  if (processedCount || failedCount) publish("syncCompleted", { processedCount, failedCount });
+  if (failedCount) publish("syncFailed", { message: "Changes remain on device, retry pending." });
+  return { processedCount, failedCount };
 }
+
+const running = new Map<string, Promise<void>>();
 
 export async function processSyncQueue() {
-  if (isProcessing) return;
-  isProcessing = true;
-
-  try {
-    const items = listSyncQueue();
-
-    if (items.length === 0) return;
-
-    const failedIds = new Set<string>();
-
-    for (const item of items) {
-      const result = await processItem(item);
-      if (result === "failure") {
-        failedIds.add(item.id);
-      }
+  const scope = activeScope();
+  if (!scope || !navigator.onLine) return;
+  if (running.has(scope)) return running.get(scope);
+  const run = async () => {
+    const client = createSupabaseBrowserClient();
+    if (!client) return;
+    function guard() {
+      if (scope !== activeScope()) throw new Error("Session changed");
     }
-
-    if (failedIds.size === 0) {
-      clearSyncQueue();
-    } else {
-      const remaining = items.filter((item) => failedIds.has(item.id));
-      clearSyncQueue();
-      for (const item of remaining) {
-        const { createdAt: _createdAt, ...rest } = item;
-        const { enqueueSyncItem } = await import("./sync-queue");
-        enqueueSyncItem(rest);
-      }
-    }
-
-    publish("syncCompleted", {
-      processedCount: items.length - failedIds.size,
-      failedCount: failedIds.size,
-    });
-  } finally {
-    isProcessing = false;
-  }
+    await drain(scope, (job, note) => sendNote(client, scope, job, note, guard));
+  };
+  const task = navigator.locks ? navigator.locks.request("notes:" + scope, run) : run();
+  running.set(scope, task);
+  try { await task; }
+  finally { running.delete(scope); }
 }
 
 export function startSyncConsumer() {
-  if (typeof window === "undefined") return;
-
-  async function trySync() {
-    if (navigator.onLine) {
-      await processSyncQueue();
-      await syncLocalMedia();
-    }
+  const scope = activeScope();
+  if (!scope) return;
+  let timer: number | undefined;
+  let disposed = false;
+  let delay = 1000;
+  let firstQueued = 0;
+  function schedule(ms = 800) {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(sync, ms);
   }
-
-  window.addEventListener("online", () => {
-    void trySync();
-  });
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      void trySync();
+  async function sync() {
+    if (disposed || activeScope() !== scope || !navigator.onLine) return;
+    firstQueued = 0;
+    try {
+      await processSyncQueue();
+      if (disposed) return;
+      if (!await (await noteDB(scope!)).count("pending")) {
+        delay = 1000;
+        return;
+      }
+    } catch {
+      publish("syncFailed", { message: "Local sync unavailable." });
     }
+    if (!disposed) schedule(delay);
+    delay = Math.min(60000, delay * 2);
+  }
+  const queued = subscribe("syncQueued", () => {
+    firstQueued ||= Date.now();
+    schedule(Math.min(800, Math.max(0, firstQueued + 5000 - Date.now())));
   });
-
-  void trySync();
+  const visible = () => { if (!document.hidden) void sync(); };
+  window.addEventListener("online", sync);
+  document.addEventListener("visibilitychange", visible);
+  void sync();
+  return () => {
+    disposed = true;
+    queued();
+    window.clearTimeout(timer);
+    window.removeEventListener("online", sync);
+    document.removeEventListener("visibilitychange", visible);
+  };
 }

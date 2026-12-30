@@ -17,7 +17,6 @@ import {
   type NotePagePatch,
 } from "@/features/notes/lib/note-utils";
 import { scheduleAiAnalysis } from "@/services/ai/ai-queue";
-import { enqueueSyncItem } from "@/services/sync/sync-queue";
 import { publish } from "@/services/event-bus";
 import { queryKeys } from "@/shared/lib/react-query/query-keys";
 
@@ -91,6 +90,7 @@ export function useCreateNoteMutation() {
   const userId = useAuthStore((state) => state.user?.id ?? null);
 
   return useMutation({
+    networkMode: "always",
     mutationFn: async ({ draft, optimisticNote }: { draft: NoteDraft; optimisticNote?: Note }) => {
       const note = optimisticNote ?? createLocalNote(draft, userId ?? "local-user");
       return notesRepository.create(note);
@@ -129,7 +129,6 @@ export function useCreateNoteMutation() {
       if (userId) {
         queryClient.setQueryData(queryKeys.noteDetail(userId, note.id), note);
       }
-      enqueueSyncItem({ id: note.id, entity: "note", operation: "create", payload: { noteId: note.id } });
       scheduleAiAnalysis(note.id);
     },
     onSettled: () => {
@@ -144,6 +143,7 @@ export function useUpdateNoteMutation() {
   const userId = useAuthStore((state) => state.user?.id ?? null);
 
   return useMutation({
+    networkMode: "always",
     mutationFn: async ({ noteId, patch }: { noteId: string; patch: Partial<Note> }) => notesRepository.patch(noteId, patch),
     onMutate: async ({ noteId, patch }) => {
       if (!userId) {
@@ -168,7 +168,6 @@ export function useUpdateNoteMutation() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.notes(userId) });
     },
     onSuccess: (_note, { noteId, patch }) => {
-      enqueueSyncItem({ id: noteId, entity: "note", operation: "patch", payload: patch });
 
       if (shouldScheduleAnalysisFromPatch(patch)) {
         scheduleAiAnalysis(noteId);
@@ -190,6 +189,7 @@ export function useDeleteNoteMutation() {
   const userId = useAuthStore((state) => state.user?.id ?? null);
 
   return useMutation({
+    networkMode: "always",
     mutationFn: async (noteId: string) => notesRepository.remove(noteId),
     onMutate: async (noteId) => {
       if (!userId) {
@@ -219,9 +219,6 @@ export function useDeleteNoteMutation() {
 
       void queryClient.invalidateQueries({ queryKey: queryKeys.notes(userId) });
     },
-    onSuccess: (_data, noteId) => {
-      enqueueSyncItem({ id: noteId, entity: "note", operation: "delete", payload: null });
-    },
   });
 }
 
@@ -230,6 +227,7 @@ export function useClearTrashMutation() {
   const userId = useAuthStore((state) => state.user?.id ?? null);
 
   return useMutation({
+    networkMode: "always",
     mutationFn: async () => notesRepository.clearTrash(),
     onMutate: async () => {
       if (!userId) {
@@ -251,9 +249,6 @@ export function useClearTrashMutation() {
       if (!userId) return;
       void queryClient.invalidateQueries({ queryKey: queryKeys.notes(userId) });
     },
-    onSuccess: () => {
-      enqueueSyncItem({ id: "trash", entity: "note", operation: "delete", payload: { scope: "trash" } });
-    },
     onSettled: () => {
       if (!userId) {
         return;
@@ -269,6 +264,7 @@ export function useReorderNotesMutation() {
   const userId = useAuthStore((state) => state.user?.id ?? null);
 
   return useMutation({
+    networkMode: "always",
     mutationFn: async (orderedNoteIds: string[]) => {
       const updates = orderedNoteIds.map((noteId, order) => ({ noteId, order }));
       await Promise.all(updates.map(({ noteId, order }) => notesRepository.patch(noteId, { order })));

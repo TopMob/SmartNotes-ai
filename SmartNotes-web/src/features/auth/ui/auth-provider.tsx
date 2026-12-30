@@ -1,4 +1,5 @@
 "use client";
+import { importGuestNotes } from "@/features/notes/api/local-notes-repository";
 
 import { usePathname } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
@@ -92,10 +93,9 @@ async function syncSession(session: Session | null) {
       const guestId = guestSession.user.id;
       const storage = typeof window !== "undefined" ? window.localStorage : null;
       if (storage) {
-        const guestNotes = storage.getItem(`smartnotes:local:notes:${guestId}`);
+        await importGuestNotes(guestId, mappedUser.id);
         const guestFolders = storage.getItem(`smartnotes:local:folders:${guestId}`);
         const guestSettings = storage.getItem(`smartnotes:local:settings:${guestId}`);
-        if (guestNotes) storage.setItem(`smartnotes:local:notes:${mappedUser.id}`, guestNotes);
         if (guestFolders) storage.setItem(`smartnotes:local:folders:${mappedUser.id}`, guestFolders);
         if (guestSettings) storage.setItem(`smartnotes:local:settings:${mappedUser.id}`, guestSettings);
       }

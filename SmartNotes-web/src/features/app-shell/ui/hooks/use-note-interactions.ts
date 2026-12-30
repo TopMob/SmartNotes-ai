@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/shared/lib/react-query/query-keys";
 
 import type { Note } from "@/entities/note";
 import { useAuthStore } from "@/features/auth/model/auth-store";
@@ -22,6 +24,7 @@ export function useNoteInteractions(options: {
   const setCurrentNoteId = useNoteUiStore((state) => state.setCurrentNoteId);
   const setCurrentNotePageIndex = useNoteUiStore((state) => state.setCurrentNotePageIndex);
   const setDraftNote = useNoteUiStore((state) => state.setDraftNote);
+  const queryClient = useQueryClient();
   const authUser = useAuthStore((state) => state.user);
 
   const openNote = useCallback(
@@ -29,6 +32,8 @@ export function useNoteInteractions(options: {
       const note = notes.find((item) => item.id === noteId);
       if (!note) return;
 
+      // Start a new editor session from the current revision, not an inactive detail cache.
+      queryClient.removeQueries({ queryKey: queryKeys.noteDetail(authUser?.id ?? "local-user", noteId), type: "inactive" });
       setCurrentNoteId(noteId);
       setCurrentNotePageIndex(0);
       setFiltersOpen(false);
@@ -41,7 +46,7 @@ export function useNoteInteractions(options: {
 
       setEditorOpen(true);
     },
-    [setCurrentNoteId, setCurrentNotePageIndex, setFiltersOpen, openSheet, setEditorOpen],
+    [queryClient, authUser?.id, setCurrentNoteId, setCurrentNotePageIndex, setFiltersOpen, openSheet, setEditorOpen],
   );
 
   const createNoteDraft = useCallback(async () => {

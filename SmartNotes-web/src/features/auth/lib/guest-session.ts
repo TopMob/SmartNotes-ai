@@ -1,3 +1,4 @@
+import { dropGuestNotes } from "@/features/notes/api/local-notes-repository";
 import type { User } from "@/entities/user";
 
 const GUEST_SESSION_KEY = "smartnotes:guest:session";
@@ -81,7 +82,7 @@ export function clearGuestSession(userId?: string) {
     document.cookie = "smartnotes_guest=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
   }
 
-  if (!targetUserId) {
+  if (!targetUserId?.startsWith("guest_")) {
     return;
   }
 
@@ -89,7 +90,7 @@ export function clearGuestSession(userId?: string) {
   storage.removeItem(`smartnotes:local:folders:${targetUserId}`);
   storage.removeItem(`smartnotes:local:settings:${targetUserId}`);
   storage.removeItem("smartnotes:ai:pending");
-  storage.removeItem("smartnotes:sync:queue");
+  void dropGuestNotes(targetUserId);
   storage.removeItem("smartnotes:reminders");
 }
 

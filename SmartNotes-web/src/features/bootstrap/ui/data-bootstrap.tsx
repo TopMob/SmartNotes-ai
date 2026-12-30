@@ -37,11 +37,11 @@ export function DataBootstrap({ children }: Readonly<{ children: ReactNode }>) {
 
   useEffect(() => {
     if (canUseRemoteSync) {
-      startSyncConsumer();
+      return startSyncConsumer();
     }
 
     return undefined;
-  }, [canUseRemoteSync]);
+  }, [canUseRemoteSync, authUser?.id]);
 
   useEffect(() => {
     if (canUseRemoteSync) {
@@ -51,7 +51,7 @@ export function DataBootstrap({ children }: Readonly<{ children: ReactNode }>) {
 
     stopRealtimeSubscriptions();
     return undefined;
-  }, [canUseRemoteSync, queryClient]);
+  }, [canUseRemoteSync, authUser?.id, queryClient]);
 
   useEffect(() => {
     startBackgroundAiScheduler();
@@ -89,7 +89,8 @@ export function DataBootstrap({ children }: Readonly<{ children: ReactNode }>) {
 
   // Invalidate notes cache when background processes or synchronization completes
   useEffect(() => {
-    const unsubscribeSync = subscribe("syncCompleted", () => {
+    const unsubscribeSync = subscribe("syncCompleted", ({ processedCount }) => {
+      if (!processedCount) return;
       void queryClient.invalidateQueries({
         predicate: (query) => query.queryKey[0] === "notes",
       });
