@@ -56,7 +56,7 @@ import { publish, subscribe } from "@/services/event-bus";
 import { downloadTextFile, safeFileName } from "@/features/app-shell/ui/components/shared";
 import { getUiCopy } from "@/shared/lib/i18n";
 import { useUiStore } from "@/shared/store/ui-store";
-import { isAdminUser } from "@/features/auth/lib/admin-acl";
+import { useAdminAccess } from "@/features/auth/hooks/use-admin-access";
 import { createSupabaseBrowserClient } from "@/shared/api/supabase/client";
 import { listSyncQueue, clearSyncQueue, removeSyncItem, type SyncQueueItem } from "@/services/sync/sync-queue";
 import { processSyncQueue } from "@/services/sync/sync-consumer";
@@ -90,6 +90,7 @@ export default function SettingsClient({ initialDriveConnected }: SettingsClient
   const { data: folders = [] } = useFoldersQuery();
   const { data: notes = [] } = useNotesFlat();
   const user = useAuthStore((state) => state.user);
+  const isAdmin = useAdminAccess();
   const developerMode = useUiStore((s) => s.developerMode);
   
   const [notesPerPageInput, setNotesPerPageInput] = useState("10");
@@ -808,7 +809,7 @@ export default function SettingsClient({ initialDriveConnected }: SettingsClient
             })}
           </nav>
 
-          {developerMode && isAdminUser(user?.email) ? (
+          {developerMode && isAdmin ? (
             <div className="mt-4 w-full min-w-0 rounded-[1.4rem] border border-border bg-surface-strong p-3 text-xs text-foreground/62 sm:mt-6 sm:p-4 sm:text-sm">
               <p className="font-black text-foreground">{copy.settings.appearance.pendingSync}</p>
               <p className="mt-2">{settings.updatedAt ? new Date(settings.updatedAt).toLocaleString(lang === "ru" ? "ru-RU" : "en-US") : copy.settings.appearance.noPendingSync}</p>

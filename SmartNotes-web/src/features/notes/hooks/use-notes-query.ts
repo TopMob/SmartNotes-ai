@@ -1,5 +1,6 @@
 "use client";
 
+import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { useAuthStore } from "@/features/auth/model/auth-store";
@@ -44,7 +45,7 @@ export function useNoteDetails(noteId: string | null) {
     staleTime: 0,
     refetchInterval: (query) => {
       const note = query.state.data;
-      if (note && (note.aiStatus === "analyzing" || note.aiStatus === "pending")) {
+      if (AUTO_ANALYSIS_ENABLED && note && (note.aiStatus === "analyzing" || note.aiStatus === "pending")) {
         return 2000;
       }
       return false;

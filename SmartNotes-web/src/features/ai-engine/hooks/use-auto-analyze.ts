@@ -1,3 +1,4 @@
+import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAiEngineStore } from "../model/ai-store";
@@ -23,12 +24,13 @@ export function useAutoAnalyze(note: Note, title: string, content: string) {
   const storedHash = (note?.metadata as { content_hash?: string } | null | undefined)?.content_hash || null;
 
   useEffect(() => {
-    if (noteId) {
+    if (AUTO_ANALYSIS_ENABLED && noteId) {
       setStatus(noteAiStatus || "done");
     }
   }, [noteId, noteAiStatus, setStatus]);
 
   useEffect(() => {
+    if (!AUTO_ANALYSIS_ENABLED) return;
     if (isFirstRender.current) {
       isFirstRender.current = false;
       return;

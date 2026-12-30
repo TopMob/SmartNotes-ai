@@ -31,6 +31,7 @@ import {
   useState,
 } from "react";
 
+import { useAdminAccess } from "@/features/auth/hooks/use-admin-access";
 import type { Note } from "@/entities/note";
 import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { scoreSearchMatch } from "@/shared/lib/search";
@@ -208,6 +209,7 @@ export function CommandPalette({ onOpenNote, onCreateNote }: CommandPaletteProps
   }, [open]);
 
 
+  const isAdmin = useAdminAccess();
   const actions = useMemo<ActionItem[]>(() => [
     {
       id: "new-note",
@@ -279,14 +281,14 @@ export function CommandPalette({ onOpenNote, onCreateNote }: CommandPaletteProps
       onSelect: () => { setOpen(false); },
 
     },
-    {
+    ...(isAdmin ? [{
       id: "more",
-      type: "action",
+      type: "action" as const,
       label: "Диагностика",
       icon: MoreHorizontal,
       onSelect: () => { setView("admin_tools"); setOpen(false); },
-    },
-  ], [onCreateNote, setView, toggleAiChat]);
+    }] : []),
+  ], [isAdmin, onCreateNote, setView, toggleAiChat]);
 
 
   const matchedNotes = useMemo(() => {

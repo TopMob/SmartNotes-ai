@@ -10,7 +10,8 @@ import { useFoldersQuery } from "@/features/folders/hooks/use-folders-query";
 import { useNoteActions } from "@/features/notes/hooks/use-note-mutations";
 import { selectPinnedGroups } from "@/features/notes/model/note-selectors";
 import { useAuthStore } from "@/features/auth/model/auth-store";
-import { isAdminUser, getAdminEmails, saveAdminEmails } from "@/features/auth/lib/admin-acl";
+import { useAdminAccess } from "@/features/auth/hooks/use-admin-access";
+import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 
 
 import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
@@ -47,7 +48,7 @@ type MainSurfaceProps = {
 };
 
 export function MainSurface({ copy, view, folders, hiddenFolders, trashedFolders, notes, semanticNotes, semanticLoading, activeFolder, folderViewMode, notesPerPage, onOpenFolder, onOpenNote, onOpenSheet, onRefreshInvites }: MainSurfaceProps) {
-  const user = useAuthStore((s) => s.user);
+  const isAdmin = useAdminAccess();
 
   if (view === "invites") {
     return (
@@ -58,7 +59,7 @@ export function MainSurface({ copy, view, folders, hiddenFolders, trashedFolders
   }
 
   if (view === "admin_tools") {
-    if (!isAdminUser(user?.email)) {
+    if (!isAdmin) {
       return (
         <section className="flex flex-col flex-1 min-h-0 p-6 flex items-center justify-center text-center">
           <div>
@@ -457,57 +458,29 @@ function AdminToolsView({ notes }: { notes: Note[] }) {
   const [feedbackList, setFeedbackList] = useState<any[]>([]);
   const [loadingFeedback, setLoadingFeedback] = useState(false);
 
-  // Admin Emails State
-  const user = useAuthStore((state) => state.user);
-  const [adminEmails, setAdminEmails] = useState<string[]>([]);
-  const [newEmail, setNewEmail] = useState("");
-  const [emailError, setEmailError] = useState<string | null>(null);
+  const email = useAuthStore((state) => state.user?.email);
+  const [feedbackError, setFeedbackError] = useState(false);
 
   useEffect(() => {
-    setAdminEmails(getAdminEmails());
-  }, []);
-
-  useEffect(() => {
-    if (tab === "feedback") {
-      setLoadingFeedback(true);
-      fetch("/api/admin/feedback")
-        .then((res) => res.json())
-        .then((data) => setFeedbackList(Array.isArray(data) ? data : []))
-        .catch((err) => console.error("Failed to fetch feedback:", err))
-        .finally(() => setLoadingFeedback(false));
-    }
+    if (tab !== "feedback") return;
+    const controller = new AbortController();
+    setLoadingFeedback(true);
+    setFeedbackError(false);
+    fetch("/api/admin/feedback", { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Feedback unavailable");
+        const data = await response.json();
+        if (!Array.isArray(data)) throw new Error("Invalid feedback response");
+        if (!controller.signal.aborted) setFeedbackList(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFeedbackError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingFeedback(false);
+      });
+    return () => controller.abort();
   }, [tab]);
-
-  const handleAddEmail = () => {
-    const email = newEmail.trim().toLowerCase();
-    if (!email) return;
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      setEmailError("Некорректный формат почты");
-      return;
-    }
-
-    if (adminEmails.includes(email)) {
-      setEmailError("Почта уже добавлена");
-      return;
-    }
-
-    const updated = [...adminEmails, email];
-    setAdminEmails(updated);
-    saveAdminEmails(updated);
-    setNewEmail("");
-    setEmailError(null);
-  };
-
-  const handleRemoveEmail = (emailToRemove: string) => {
-    if (emailToRemove === adminEmails[0]) return;
-    if (emailToRemove === user?.email?.toLowerCase()) return;
-
-    const updated = adminEmails.filter((email) => email !== emailToRemove);
-    setAdminEmails(updated);
-    saveAdminEmails(updated);
-  };
 
   const pending = notes.filter((note) => note.aiStatus === "pending").length;
   const failed = notes.filter((note) => note.aiStatus === "error").length;
@@ -521,12 +494,12 @@ function AdminToolsView({ notes }: { notes: Note[] }) {
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-border p-4 sm:p-6 pb-0">
-        <h1 className="text-2xl font-black mb-6 tracking-tight">Admin Dashboard</h1>
-        <div className="flex gap-4 relative">
+        <h1 className="text-2xl font-black mb-6 tracking-tight">Панель администратора</h1>
+        <div className="relative flex gap-4 overflow-x-auto">
           {[
             { id: "overview", label: "Сводка" },
             { id: "feedback", label: "Отзывы" },
-            { id: "admins", label: "Администраторы" },
+            { id: "admins", label: "Доступ" },
             { id: "diagnostics", label: "Диагностика" },
           ].map((t) => {
             const isActive = tab === t.id;
@@ -556,8 +529,10 @@ function AdminToolsView({ notes }: { notes: Note[] }) {
         {tab === "overview" && (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {[
-              { title: "AI pending / queued", value: `${pending} / ${queued}`, icon: Brain },
-              { title: "AI analyzing / errors", value: `${analyzing} / ${failed}`, icon: Shield },
+              ...(AUTO_ANALYSIS_ENABLED ? [
+                { title: "AI pending / queued", value: `${pending} / ${queued}`, icon: Brain },
+                { title: "AI analyzing / errors", value: `${analyzing} / ${failed}`, icon: Shield },
+              ] : [{ title: "Автоанализ заметок", value: "Приостановлен", icon: Brain }]),
               { title: "Sync backlog", value: syncBacklog, icon: RotateCcw },
               { title: "Collab sessions", value: collabSessions, icon: Sparkles },
               { title: "Media mode", value: mediaDiagnostic.degraded ? "degraded" : mediaDiagnostic.provider, icon: Folder },
@@ -566,7 +541,7 @@ function AdminToolsView({ notes }: { notes: Note[] }) {
               return (
                 <div className="rounded-[1.6rem] border border-border bg-surface-strong p-5 text-left shadow-lg shadow-violet-950/4" key={card.title}>
                   <div className="flex items-center gap-2 text-accent"><Icon className="h-5 w-5" /></div>
-                  <h2 className="mt-4 text-3xl font-black tracking-tight">{card.value}</h2>
+                  <h2 className="mt-4 break-words text-2xl font-black tracking-tight">{card.value}</h2>
                   <p className="mt-2 text-sm text-foreground/56">{card.title}</p>
                 </div>
               );
@@ -578,6 +553,8 @@ function AdminToolsView({ notes }: { notes: Note[] }) {
           <div className="space-y-4">
             {loadingFeedback ? (
               <div className="text-sm font-bold text-foreground/50">Загрузка отзывов...</div>
+            ) : feedbackError ? (
+              <div role="alert" className="text-sm font-bold text-rose-500">Не удалось загрузить отзывы. Проверьте подключение и права доступа.</div>
             ) : feedbackList.length === 0 ? (
               <div className="text-sm font-bold text-foreground/50">Отзывов пока нет.</div>
             ) : (
@@ -609,54 +586,21 @@ function AdminToolsView({ notes }: { notes: Note[] }) {
 
         {tab === "admins" && (
           <section className="rounded-[1.5rem] border border-border bg-surface-strong p-5 max-w-xl">
-            <h2 className="text-sm font-black mb-4">Управление администраторами</h2>
-            <div className="flex gap-2">
-              <input
-                type="email"
-                value={newEmail}
-                onChange={(e) => { setNewEmail(e.target.value); setEmailError(null); }}
-                placeholder="admin@example.com"
-                className="flex-1 rounded-2xl border border-border bg-background px-4 py-2 text-sm outline-none"
-              />
-              <Button className="rounded-2xl shrink-0" onClick={handleAddEmail} type="button">Добавить</Button>
-            </div>
-            {emailError && <p className="mt-2 text-xs text-rose-500 font-bold px-1">{emailError}</p>}
-            
-            <div className="mt-6 space-y-2">
-              {adminEmails.map((email) => {
-                const isMain = email === adminEmails[0];
-                const isSelf = email === user?.email?.toLowerCase();
-                const canRemove = !isMain && !isSelf;
-
-                return (
-                  <div key={email} className="flex items-center justify-between gap-3 rounded-2xl bg-background border border-border px-4 py-3 text-sm font-semibold text-foreground/72">
-                    <span className="truncate">{email}</span>
-                    <div className="flex items-center gap-2">
-                      {isMain && <span className="text-[10px] bg-accent/10 text-accent px-2 py-1 rounded-lg">Владелец</span>}
-                      {isSelf && <span className="text-[10px] bg-foreground/10 text-foreground/70 px-2 py-1 rounded-lg">Вы</span>}
-                      {canRemove && (
-                        <button
-                          onClick={() => handleRemoveEmail(email)}
-                          className="text-xs text-rose-500 hover:underline font-bold"
-                          type="button"
-                        >
-                          Удалить
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <h2 className="text-sm font-black mb-4">Доступ администратора</h2>
+            <p className="break-all font-semibold">{email}</p>
+            <p className="mt-3 text-sm text-foreground/70">
+              Доступ подтверждён сервером. Чтобы изменить список администраторов,
+              обновите переменную <code>ADMIN_EMAILS</code> на сервере и перезапустите приложение.
+            </p>
           </section>
         )}
 
         {tab === "diagnostics" && (
           <div className="space-y-4">
-            <div className="flex mb-4">
-              <Button className="rounded-2xl" onClick={clearAiAnalysisQueue} type="button" variant="secondary">Очистить AI queue</Button>
-            </div>
-            
+            {AUTO_ANALYSIS_ENABLED && (
+              <Button className="rounded-2xl" onClick={clearAiAnalysisQueue} type="button" variant="secondary">Очистить очередь анализа</Button>
+            )}
+
             <section className="rounded-[1.5rem] border border-border bg-surface-strong p-4">
               <div className="text-sm font-black mb-2">Media System</div>
               <p className="text-sm text-foreground/56">{mediaDiagnostic.message}</p>

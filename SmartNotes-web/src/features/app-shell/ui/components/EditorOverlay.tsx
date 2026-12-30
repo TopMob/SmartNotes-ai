@@ -97,6 +97,7 @@ const LocalMediaImageExtension = ImageExtension.extend({
 });
 
 import { useAiEngineStore } from "@/features/ai-engine/model/ai-store";
+import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 import { useAutoAnalyze } from "@/features/ai-engine/hooks/use-auto-analyze";
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useVisualViewportKeyboard } from "../hooks/use-visual-viewport-keyboard";
@@ -590,23 +591,24 @@ export function EditorOverlay({ note, onClose, onOpenSheet, toolbarVisible, setT
           </div>
           <div className="flex w-full items-center justify-between sm:w-auto sm:gap-4">
             <div className="flex items-center gap-1.5">
-              {/* AI Indicator */}
-              <div 
-                title={
-                  aiStatus === "analyzing" ? (lang === "ru" ? "AI Анализ..." : "AI Analyzing...") :
-                  aiStatus === "pending" ? (lang === "ru" ? "Ожидание AI" : "AI Pending") :
-                  aiStatus === "done" ? (lang === "ru" ? "AI Анализ завершен" : "AI Analyzed") :
-                  (lang === "ru" ? "Ошибка AI" : "AI Error")
-                }
-                className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${
-                  aiStatus === "analyzing" ? "border-violet-500/20 bg-violet-500/10 text-violet-400 animate-pulse" :
-                  aiStatus === "pending" ? "border-amber-500/20 bg-amber-500/10 text-amber-500" :
-                  aiStatus === "done" ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400" :
-                  "border-rose-500/20 bg-rose-500/10 text-rose-400"
-                }`}
-              >
-                <Sparkles className={`h-4 w-4 ${aiStatus === "analyzing" ? "animate-spin" : ""}`} />
-              </div>
+              {AUTO_ANALYSIS_ENABLED && (
+                <div
+                  title={
+                    aiStatus === "analyzing" ? (lang === "ru" ? "AI Анализ..." : "AI Analyzing...") :
+                    aiStatus === "pending" ? (lang === "ru" ? "Ожидание AI" : "AI Pending") :
+                    aiStatus === "done" ? (lang === "ru" ? "AI Анализ завершен" : "AI Analyzed") :
+                    (lang === "ru" ? "Ошибка AI" : "AI Error")
+                  }
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${
+                    aiStatus === "analyzing" ? "border-violet-500/20 bg-violet-500/10 text-violet-400 animate-pulse" :
+                    aiStatus === "pending" ? "border-amber-500/20 bg-amber-500/10 text-amber-500" :
+                    aiStatus === "done" ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400" :
+                    "border-rose-500/20 bg-rose-500/10 text-rose-400"
+                  }`}
+                >
+                  <Sparkles className={`h-4 w-4 ${aiStatus === "analyzing" ? "animate-spin" : ""}`} />
+                </div>
+              )}
 
               {/* Sync Indicator */}
               <div 

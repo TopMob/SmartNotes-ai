@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
-import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 import crypto from "crypto";
 
 import type { AnalyzeNoteRequest } from "@/features/ai-engine/model/types";
-import { requireSupabaseUrl, requireSupabasePublishableKey, getSupabaseServiceRoleKey } from "@/shared/api/supabase/env";
+import { requireSupabaseUrl, getSupabaseServiceRoleKey } from "@/shared/api/supabase/env";
 import { normalizeText } from "@/shared/utils/string";
 import { requireServerAuthorization } from "@/shared/api/supabase/auth-guard";
 
@@ -26,6 +25,10 @@ function computeHashNode(text: string): string {
 }
 
 export async function POST(request: Request) {
+  if (!AUTO_ANALYSIS_ENABLED) {
+    return NextResponse.json({ error: "Analysis paused" }, { status: 503, headers: CORS_HEADERS });
+  }
+
   const xSecret = request.headers.get("x-secret");
   const adminSecret = process.env.AI_ADMIN_SECRET;
   const isAdminCall = adminSecret && xSecret === adminSecret;

@@ -1,5 +1,6 @@
 "use client";
 
+import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 import { useState } from "react";
 import { Sparkles, ChevronDown, ChevronUp } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -16,7 +17,9 @@ export function AiSummaryCard({ summary, aiStatus }: AiSummaryCardProps) {
   const { data: settings } = useSettingsQuery();
   const lang = settings?.lang ?? "ru";
 
-  const isLoading = aiStatus === "pending" || aiStatus === "analyzing";
+  if (!AUTO_ANALYSIS_ENABLED && !summary) return null;
+
+  const isLoading = AUTO_ANALYSIS_ENABLED && (aiStatus === "pending" || aiStatus === "analyzing");
   const hasSummary = !!summary && !isLoading;
 
   return (
@@ -32,7 +35,9 @@ export function AiSummaryCard({ summary, aiStatus }: AiSummaryCardProps) {
               <Sparkles className={`h-4 w-4 ${isLoading ? "animate-pulse" : ""}`} />
             </div>
             <span className="text-xs font-black uppercase tracking-[0.15em] text-foreground/80">
-              {lang === "ru" ? "ИИ Анализ" : "AI Insight"}
+              {AUTO_ANALYSIS_ENABLED
+                ? (lang === "ru" ? "ИИ Анализ" : "AI Insight")
+                : (lang === "ru" ? "Сохранённая сводка" : "Saved summary")}
             </span>
             {isLoading && (
               <span className="inline-flex items-center rounded-full bg-violet-400/10 px-2 py-0.5 text-[10px] font-medium text-violet-400">

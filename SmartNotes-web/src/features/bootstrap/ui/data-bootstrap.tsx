@@ -1,5 +1,6 @@
 "use client";
 
+import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -57,7 +58,7 @@ export function DataBootstrap({ children }: Readonly<{ children: ReactNode }>) {
   }, []);
 
   useEffect(() => {
-    if (authStatus === "authenticated" && notes.length > 0) {
+    if (AUTO_ANALYSIS_ENABLED && authStatus === "authenticated" && notes.length > 0) {
       const pendingIds = listPendingAiAnalysis();
       const unanalyzedNotes = notes.filter(
         (note) => {

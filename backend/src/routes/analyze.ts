@@ -11,6 +11,9 @@ const analyzeRequestSchema = z.object({
 
 export async function analyzeRoutes(server: FastifyInstance) {
   server.post("/analyze", async (request, reply) => {
+    if (process.env.NEXT_PUBLIC_AUTO_ANALYZE !== "true") {
+      return reply.status(503).send({ error: "Analysis paused" });
+    }
     const user = await authenticateUser(request.headers.authorization);
 
     const parseResult = analyzeRequestSchema.safeParse(request.body);

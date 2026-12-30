@@ -1,3 +1,4 @@
+import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 import { Heart, MoreHorizontal, Pin, Lock, Users } from "lucide-react";
 import { useState, memo } from "react";
 import type { Folder as FolderEntity } from "@/entities/folder";
@@ -133,13 +134,13 @@ export const NoteCard = memo(function NoteCard({ note, folders, onOpenNote, onOp
               <span className="text-[10px] font-bold text-foreground/36">{Math.round(note.aiRelevance * 100)}% релевантность</span>
             </div>
           )}
-          {note.aiStatus === "analyzing" && (
+          {AUTO_ANALYSIS_ENABLED && note.aiStatus === "analyzing" && (
             <div className="mt-2 flex items-center gap-1.5 text-xs text-emerald-500">
               <span className="h-1.5 w-1.5 animate-ping rounded-full bg-emerald-500" />
               <span>ИИ анализирует...</span>
             </div>
           )}
-          {note.aiStatus === "pending" && (
+          {AUTO_ANALYSIS_ENABLED && note.aiStatus === "pending" && (
             <div className="mt-2 flex items-center gap-1.5 text-xs text-foreground/42">
               <span className="h-1.5 w-1.5 rounded-full bg-foreground/36" />
               <span>ИИ в очереди...</span>

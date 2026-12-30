@@ -1,3 +1,4 @@
+import { AUTO_ANALYSIS_ENABLED } from "@/shared/lib/auto-analysis";
 import { publish } from "../event-bus";
 import { createSupabaseBrowserClient } from "@/shared/api/supabase/client";
 
@@ -36,7 +37,7 @@ const pendingNoteIds = new Set<string>(readPendingNoteIds());
 let isProcessing = false;
 
 export function scheduleAiAnalysis(noteId: string) {
-  if (!noteId) return;
+  if (!AUTO_ANALYSIS_ENABLED || !noteId) return;
   pendingNoteIds.add(noteId);
   persistPendingNoteIds(pendingNoteIds);
   void processAiQueue();
@@ -80,7 +81,7 @@ async function processNoteAnalysis(noteId: string): Promise<boolean> {
 }
 
 export async function processAiQueue() {
-  if (isProcessing) return;
+  if (!AUTO_ANALYSIS_ENABLED || isProcessing) return;
   if (pendingNoteIds.size === 0) return;
 
   if (typeof window !== "undefined" && !navigator.onLine) {
@@ -117,7 +118,7 @@ export async function processAiQueue() {
 }
 
 export function startBackgroundAiScheduler() {
-  if (typeof window === "undefined") return;
+  if (!AUTO_ANALYSIS_ENABLED || typeof window === "undefined") return;
 
   window.addEventListener("online", () => {
     void processAiQueue();

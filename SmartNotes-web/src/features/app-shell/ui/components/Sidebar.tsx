@@ -12,7 +12,7 @@ import { type AppView, useUiStore } from "@/shared/store/ui-store";
 import { useNotesFlat } from "@/features/notes/hooks/use-notes-query";
 import { LogoMark } from "@/shared/ui/logo-mark";
 import { useAuthStore } from "@/features/auth/model/auth-store";
-import { isAdminUser } from "@/features/auth/lib/admin-acl";
+import { useAdminAccess } from "@/features/auth/hooks/use-admin-access";
 
 import { getSheetAnchor, type SheetAnchor, type SheetName } from "./shared";
 
@@ -103,6 +103,7 @@ function SortableFolderItem({ folder, isActive, folderViewMode, count, onOpenFol
 
 export const Sidebar = React.memo(function Sidebar({ copy, currentView, folders, folderViewMode, activeFolderId, isDesktop = false, invitesCount = 0, onClose, onCreateFolder, onOpenFolder, onOpenSheet, onSwitchView }: SidebarProps) {
   const logoClicksRef = useRef(0);
+  const isAdmin = useAdminAccess();
   const developerMode = useUiStore((s) => s.developerMode);
   const toggleDeveloperMode = useUiStore((s) => s.toggleDeveloperMode);
   const user = useAuthStore((state) => state.user);
@@ -176,7 +177,7 @@ export const Sidebar = React.memo(function Sidebar({ copy, currentView, folders,
   function handleLogoClick() {
     logoClicksRef.current += 1;
     if (logoClicksRef.current >= 7) {
-      if (isAdminUser(user?.email)) {
+      if (isAdmin) {
         if (!developerMode) {
           toggleDeveloperMode();
         }
@@ -258,6 +259,7 @@ export const Sidebar = React.memo(function Sidebar({ copy, currentView, folders,
             </h2>
             <nav className="space-y-0.5">
               {personalItems.map(renderNavItem)}
+              {isAdmin && renderNavItem({ key: "adminTools", view: "admin_tools", icon: Shield })}
             </nav>
           </div>
 
@@ -304,21 +306,6 @@ export const Sidebar = React.memo(function Sidebar({ copy, currentView, folders,
                 return <SortableFolderItem key={folder.id} folder={folder} isActive={isActive} folderViewMode={folderViewMode} count={folderCounts[folder.id] || 0} onOpenFolder={onOpenFolder} />;
               })}
             </SortableContext>
-            {developerMode && isAdminUser(user?.email) ? (
-              <button className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold transition-all duration-200 active:scale-[0.98] ${currentView === "admin_tools" ? "text-accent" : "text-foreground/70 hover:bg-surface-strong"}`} onClick={() => onSwitchView("admin_tools")} type="button">
-                {currentView === "admin_tools" && (
-                  <motion.div
-                    layoutId="active-sidebar-pill"
-                    className="absolute inset-0 rounded-2xl border border-accent bg-accent/15 ring-1 ring-accent/50"
-                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                  />
-                )}
-                <span className="relative z-10 flex items-center gap-3">
-                  <Shield className={`h-[18px] w-[18px] shrink-0 transition-transform duration-200 group-hover:scale-105 ${currentView === "admin_tools" ? "text-accent" : "text-foreground/50"}`} />
-                  <span>{copy.shell.adminTools}</span>
-                </span>
-              </button>
-            ) : null}
           </SidebarSection>
 
           <div>
