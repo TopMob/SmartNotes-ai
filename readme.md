@@ -16,20 +16,21 @@ PWA для заметок с совместным редактированием
 
 ## Быстрый старт
 
+Для разработки используйте Node.js 24 или 26 и npm. Устанавливайте зависимости из корня монорепозитория по общему `package-lock.json`.
+
 ```bash
 git clone https://github.com/TopMob/SmartNotes-ai.git
 cd SmartNotes-ai
-npm install
-npm run dev
+npm ci
 ```
 
-Создайте файл `.env` вручную. Переменные окружения зависят от включённых функций:
+Для Next.js скопируйте `SmartNotes-web/.env.example` в `SmartNotes-web/.env.local`. Для отдельного Fastify-сервера используйте `backend/.env.example` и `backend/.env`. Переменные окружения зависят от включённых функций.
 
 - Supabase: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`;
 - Google OAuth: `NEXT_PUBLIC_GOOGLE_CLIENT_ID`;
 - AI-провайдер: `OPENROUTER_API_KEY`.
 
-Команда `npm run dev` запускает веб-приложение и AI-бэкенд. Подробности находятся в документации проекта.
+Команда `npm run dev:web` запускает веб-приложение со встроенным API. Команда `npm run dev` запускает также Fastify. Автоанализ по умолчанию выключен. Для запуска тестов используйте `npm test`.
 
 ## Документация
 

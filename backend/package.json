@@ -10,17 +10,15 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@fastify/cors": "^9.0.1",
-    "@supabase/supabase-js": "^2.43.4",
-    "dotenv": "^16.4.5",
-    "fastify": "^4.28.1",
-    "uuid": "^9.0.1",
-    "zod": "^3.23.8"
+    "@fastify/cors": "11.4.3",
+    "@supabase/supabase-js": "2.121.0",
+    "dotenv": "18.0.10",
+    "fastify": "5.12.10",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^20.14.9",
-    "@types/uuid": "^9.0.8",
-    "tsx": "^4.16.2",
-    "typescript": "^5.5.2"
+    "@types/node": "26.6.12",
+    "tsx": "4.23.18",
+    "typescript": "6.0.3"
   }
 }

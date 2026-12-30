@@ -8,10 +8,8 @@ import {
   Check,
 } from "lucide-react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import LinkExtension from "@tiptap/extension-link";
 import TextAlign from "@tiptap/extension-text-align";
 import StarterKit from "@tiptap/starter-kit";
-import UnderlineExtension from "@tiptap/extension-underline";
 import ImageExtension from "@tiptap/extension-image";
 import { getLocalMedia, storeLocalMedia } from "@/shared/utils/local-media-db";
 import { DrawingCanvas } from "@/features/editor/ui/DrawingCanvas";
@@ -124,10 +122,11 @@ import { EditorHeader } from "./EditorHeader";
 import { EditorToolbar } from "./EditorToolbar";
 
 const EDITOR_EXTENSIONS = [
-  StarterKit.configure({ bulletList: { keepMarks: true, keepAttributes: false }, link: false, underline: false }),
-  LinkExtension.configure({ openOnClick: false, autolink: true, linkOnPaste: true, defaultProtocol: "https" }),
+  StarterKit.configure({
+    bulletList: { keepMarks: true, keepAttributes: false },
+    link: { openOnClick: false, autolink: true, linkOnPaste: true, defaultProtocol: "https" },
+  }),
   TextAlign.configure({ types: ["heading", "paragraph"] }),
-  UnderlineExtension,
   LocalMediaImageExtension,
 ];
 

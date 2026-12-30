@@ -13,9 +13,10 @@
     "build:web": "npm run build --workspace=SmartNotes-web",
     "build:backend": "npm run build --workspace=backend",
     "start:web": "npm run start --workspace=SmartNotes-web",
-    "start:backend": "npm run start --workspace=backend"
+    "start:backend": "npm run start --workspace=backend",
+    "test": "npm test --workspace=SmartNotes-web"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "concurrently": "10.1.0"
   }
 }
