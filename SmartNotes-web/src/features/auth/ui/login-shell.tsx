@@ -1,11 +1,14 @@
 "use client";
 
+import type { Route } from "next";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Eye, EyeOff, KeyRound, Mail, UserRound, X, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { initGoogleOneTap } from "@/features/auth/lib/google-one-tap";
 import { useAuthActions } from "@/features/auth/hooks/use-auth-actions";
+import { isGuestUser } from "@/features/auth/lib/guest-session";
 import { useAuthStore } from "@/features/auth/model/auth-store";
 import { LogoMark } from "@/shared/ui/logo-mark";
 import { Button } from "@/shared/ui/button";
@@ -30,6 +33,8 @@ export function LoginShell() {
   const [repeatPassword, setRepeatPassword] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
 
+  const router = useRouter();
+  const guest = useAuthStore((state) => isGuestUser(state.user));
   const status = useAuthStore((state) => state.status);
   const runtimeConfig = useAuthStore((state) => state.runtimeConfig);
   const { pending, error, message, loginWithEmail, registerWithEmail, loginWithGoogle, loginWithGoogleOneTap, loginAsGuest, resetPassword } = useAuthActions();
@@ -37,12 +42,18 @@ export function LoginShell() {
   usePreventBackNavigation();
 
   useEffect(() => {
-    if (status === "authenticated") {
-      const searchParams = new URLSearchParams(window.location.search);
-      const nextPath = searchParams.get("next");
-      window.location.assign(nextPath || "/");
+    if (status !== "authenticated" || guest) return;
+    const next = new URLSearchParams(window.location.search).get("next");
+    const target = new URL(window.location.origin);
+    if (next?.startsWith("/")) {
+      const destination = URL.parse(next, target);
+      if (destination?.origin === target.origin && !destination.pathname.startsWith("//")) {
+        router.replace(`${destination.pathname}${destination.search}${destination.hash}` as Route);
+        return;
+      }
     }
-  }, [status]);
+    router.replace("/");
+  }, [guest, router, status]);
 
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
@@ -294,4 +305,4 @@ function Field({ icon: Icon, label, placeholder, type, value, onChange }: { icon
       </span>
     </label>
   );
-}
+}

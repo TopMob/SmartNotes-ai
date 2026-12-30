@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { useCallback, useState } from "react";
 
 import { sendPasswordReset, signInWithEmail, signInWithGoogle, signInWithGoogleIdToken, signOut, signUpWithEmail, updateCurrentProfile } from "@/features/auth/api/auth-client";
@@ -7,6 +9,7 @@ import { beginGuestSession, clearGuestSession } from "@/features/auth/lib/guest-
 import { useAuthStore } from "@/features/auth/model/auth-store";
 
 export function useAuthActions() {
+  const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const setAuthState = useAuthStore((state) => state.setAuthState);
   const [pending, setPending] = useState(false);
@@ -35,7 +38,6 @@ export function useAuthActions() {
     loginWithEmail: useCallback(async (email: string, password: string) => {
       await run(async () => {
         await signInWithEmail({ email, password });
-        window.location.assign('/');
       });
     }, []),
 
@@ -61,7 +63,6 @@ export function useAuthActions() {
     loginWithGoogleOneTap: useCallback(async (credential: string, nonce?: string) => {
       await run(async () => {
         await signInWithGoogleIdToken(credential, nonce);
-        window.location.assign('/');
       });
     }, []),
 
@@ -74,8 +75,8 @@ export function useAuthActions() {
         degraded: true,
         error: "Гостевой режим: данные будут удалены через 10 минут.",
       });
-      window.location.assign('/');
-    }, [setAuthState]),
+      router.replace('/');
+    }, [router, setAuthState]),
 
     updateProfile: useCallback(async (payload: { displayName?: string; photoURL?: string | null; username?: string }) => {
       await run(async () => {
@@ -109,8 +110,9 @@ export function useAuthActions() {
       await run(async () => {
         clearGuestSession(user?.id);
         await signOut();
-        window.location.assign('/login');
+        setAuthState({ status: "anonymous", user: null });
+        router.replace('/login');
       });
-    }, [user?.id]),
+    }, [router, setAuthState, user?.id]),
   };
 }

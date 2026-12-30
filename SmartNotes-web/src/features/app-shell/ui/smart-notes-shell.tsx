@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -313,29 +315,16 @@ export function SmartNotesShell() {
         </div>
       ) : null}
 
-      {/* FAB - shifts left on desktop when AI panel is open */}
       {(view === "notes" || view === "folder") && (
         <button
-          className={`btn-fab fixed bottom-5 z-30 flex h-14 w-14 items-center justify-center rounded-[1.2rem] bg-accent text-accent-foreground shadow-2xl shadow-violet-950/24 transition-[right] duration-300 ${
-            aiChatOpen ? "right-[440px] hidden sm:flex" : "right-5"
+          aria-label={lang === "ru" ? "Создать заметку" : "Create note"}
+          className={`btn-fab fixed bottom-5 z-30 h-16 w-16 items-center justify-center rounded-[1.4rem] bg-accent text-accent-foreground shadow-2xl shadow-violet-950/24 transition-[right] duration-300 sm:h-14 sm:w-14 sm:rounded-[1.2rem] ${
+            aiChatOpen ? "hidden sm:right-[440px] sm:flex" : "right-5 flex"
           }`}
           onClick={createNoteDraft}
           type="button"
         >
-          <Plus className="h-6 w-6" />
-        </button>
-      )}
-
-      {/* Mobile FAB - always bottom-right, hidden when AI panel open on mobile */}
-      {(view === "notes" || view === "folder") && (
-        <button
-          className={`btn-fab fixed bottom-5 right-5 z-30 flex h-16 w-16 items-center justify-center rounded-[1.4rem] bg-accent text-accent-foreground shadow-2xl shadow-violet-950/24 sm:hidden ${
-            aiChatOpen ? "hidden" : "flex"
-          }`}
-          onClick={createNoteDraft}
-          type="button"
-        >
-          <Plus className="h-7 w-7" />
+          <Plus className="h-7 w-7 sm:h-6 sm:w-6" />
         </button>
       )}
 
@@ -365,6 +354,7 @@ export function SmartNotesShell() {
 }
 
 function GuestSessionManager() {
+  const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const { logout } = useAuthActions();
@@ -403,7 +393,9 @@ function GuestSessionManager() {
   const formattedTime = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 
   const handleRegister = () => {
-    window.location.assign("/login?mode=register");
+    // Keep the guest data for the account handoff, but let the proxy open /login.
+    document.cookie = "smartnotes_guest=; path=/; max-age=0";
+    router.replace("/login?mode=register");
   };
 
   const handleDiscard = async () => {

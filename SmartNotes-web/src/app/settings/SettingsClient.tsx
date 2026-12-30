@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import {
   ArrowLeft,
   Check,
@@ -849,7 +851,7 @@ export default function SettingsClient({ initialDriveConnected }: SettingsClient
                     <span className="text-xs font-bold text-foreground/50 uppercase tracking-wider">{copy.settings.appearance.mainBackgroundUrl}</span>
                     {draftSettings.mainBackgroundUrl ? (
                       <div className="flex items-center gap-3 rounded-2xl border border-border bg-background p-2 transition hover:border-border/80">
-                        <img src={draftSettings.mainBackgroundUrl} className="h-12 w-12 rounded-xl object-cover border border-border" alt="Workspace background" />
+                        <Image unoptimized width={48} height={48} src={draftSettings.mainBackgroundUrl} className="h-12 w-12 rounded-xl object-cover border border-border" alt="Workspace background" />
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-black text-foreground truncate">{lang === "ru" ? "Активный фон" : "Active background"}</p>
                           <p className="text-[10px] text-foreground/50 truncate">{draftSettings.mainBackgroundUrl}</p>
@@ -878,7 +880,7 @@ export default function SettingsClient({ initialDriveConnected }: SettingsClient
                     <span className="text-xs font-bold text-foreground/50 uppercase tracking-wider">{copy.settings.appearance.sidebarBackgroundUrl}</span>
                     {draftSettings.sidebarBackgroundUrl ? (
                       <div className="flex items-center gap-3 rounded-2xl border border-border bg-background p-2 transition hover:border-border/80">
-                        <img src={draftSettings.sidebarBackgroundUrl} className="h-12 w-12 rounded-xl object-cover border border-border" alt="Sidebar background" />
+                        <Image unoptimized width={48} height={48} src={draftSettings.sidebarBackgroundUrl} className="h-12 w-12 rounded-xl object-cover border border-border" alt="Sidebar background" />
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-black text-foreground truncate">{lang === "ru" ? "Активный фон" : "Active background"}</p>
                           <p className="text-[10px] text-foreground/50 truncate">{draftSettings.sidebarBackgroundUrl}</p>
@@ -1416,7 +1418,7 @@ export default function SettingsClient({ initialDriveConnected }: SettingsClient
                           className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border-4 border-background bg-surface shadow-lg text-3xl font-black text-foreground/45 transition hover:scale-[1.02] active:scale-[0.98]"
                         >
                           {avatarUrl ? (
-                            <img alt="avatar" className="h-full w-full object-cover" src={avatarUrl} />
+                            <Image unoptimized width={96} height={96} alt="avatar" className="h-full w-full object-cover" src={avatarUrl} />
                           ) : (
                             <span>{(displayName || user?.email || "?").slice(0, 1).toUpperCase()}</span>
                           )}

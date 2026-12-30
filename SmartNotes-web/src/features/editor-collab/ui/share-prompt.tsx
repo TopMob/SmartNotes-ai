@@ -10,10 +10,9 @@ type SharePromptProps = {
   title: string;
   ownerId: string;
   type: "note" | "folder";
-  onClose: () => void;
 };
 
-export function SharePrompt({ id, title, ownerId, type, onClose }: SharePromptProps) {
+export function SharePrompt({ id, title, ownerId, type }: SharePromptProps) {
   const currentUserId = useAuthStore((state) => state.user?.id);
   const isOwner = currentUserId === ownerId;
 

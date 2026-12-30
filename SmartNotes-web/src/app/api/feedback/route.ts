@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   let session;
   try {
     session = await requireServerAuthorization();
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

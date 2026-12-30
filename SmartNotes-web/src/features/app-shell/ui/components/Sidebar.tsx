@@ -1,4 +1,5 @@
 import { Archive, Bell, EyeOff, Folder, Folders, Heart, Inbox, Lock, Shield, Trash2, X, GripVertical, Users, ChevronDown, Settings, Info, Plus, type LucideIcon } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import React, { useRef } from "react";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
@@ -331,7 +332,10 @@ export const Sidebar = React.memo(function Sidebar({ copy, currentView, folders,
           <div className="flex items-center justify-between gap-2 rounded-2xl bg-surface-strong/40 p-2.5 border border-border/60 transition-all duration-300 hover:bg-surface-strong/60 hover:border-border/80">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               {user?.photoURL ? (
-                <img
+                <Image
+                  unoptimized
+                  width={32}
+                  height={32}
                   src={user.photoURL}
                   alt="Avatar"
                   className="h-8 w-8 rounded-full object-cover border border-border"

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -108,6 +109,7 @@ async function syncSession(session: Session | null) {
 }
 
 export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
+  const isLoginPage = usePathname() === "/login";
   const [ready, setReady] = useState(false);
   const offline = useAuthStore((state) => state.offline);
 
@@ -143,7 +145,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
           meta.content = runtimeConfig.googleClientId;
         }
 
-        if (activateGuestSession(runtimeConfig)) {
+        if (!isLoginPage && activateGuestSession(runtimeConfig)) {
           setReady(true);
           return;
         }
@@ -192,7 +194,6 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
           await syncSession(sessionData.session);
           setReady(true);
 
-          const isLoginPage = typeof window !== "undefined" && window.location.pathname.startsWith("/login");
           if (!sessionData.session && runtimeConfig.googleClientId && !isLoginPage) {
             void initGoogleOneTap(runtimeConfig.googleClientId, async (credential, nonce) => {
               await signInWithGoogleIdToken(credential, nonce);
@@ -232,7 +233,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       }
       cleanup?.();
     };
-  }, []);
+  }, [isLoginPage]);
 
   if (!ready) {
     return <BootSplash />;

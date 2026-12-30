@@ -127,8 +127,8 @@ export function BottomSheet({ sheet, activeFolder, isDesktop, onClose, onCloseWi
         {name === "about" ? <AboutContent copy={copy} /> : null}
         {name === "create-folder" ? <CreateFolderContent copy={copy} onClose={onClose} /> : null}
         {name === "reminder" ? <ReminderContent copy={copy} onClose={onClose} /> : null}
-        {name === "share" ? <ShareContent onClose={onClose} /> : null}
-        {name === "share-folder" ? <ShareFolderContent activeFolder={activeFolder} onClose={onClose} /> : null}
+        {name === "share" ? <ShareContent /> : null}
+        {name === "share-folder" ? <ShareFolderContent activeFolder={activeFolder} /> : null}
         {name === "invites" ? <InvitesContent copy={copy} /> : null}
         {name === "note-folder-picker" ? <NoteFolderPickerContent copy={copy} onClose={onClose} /> : null}
         {name === "note-export" ? <NoteExportContent onClose={onClose} /> : null}
@@ -1042,7 +1042,7 @@ function ReminderContent({ copy, onClose }: { copy: ReturnType<typeof getUiCopy>
 
 // Removed DiagnosticsContent
 
-function ShareContent({ onClose }: { onClose: () => void }) {
+function ShareContent() {
   const { data: notes = [] } = useNotesFlat();
   const currentNoteId = useNoteUiStore((state) => state.currentNoteId);
   const { data: noteDetails } = useNoteDetails(currentNoteId);
@@ -1056,12 +1056,11 @@ function ShareContent({ onClose }: { onClose: () => void }) {
       title={note.title}
       ownerId={note.ownerId}
       type="note"
-      onClose={onClose}
     />
   );
 }
 
-function ShareFolderContent({ activeFolder, onClose }: { activeFolder: FolderEntity | null; onClose: () => void }) {
+function ShareFolderContent({ activeFolder }: { activeFolder: FolderEntity | null }) {
   if (!activeFolder) return null;
 
   return (
@@ -1070,7 +1069,6 @@ function ShareFolderContent({ activeFolder, onClose }: { activeFolder: FolderEnt
       title={activeFolder.name}
       ownerId={activeFolder.ownerId}
       type="folder"
-      onClose={onClose}
     />
   );
 }
